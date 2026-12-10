@@ -73,6 +73,23 @@ export async function saveSession(session, deps) {
   return { method: 'download', filename, count: session.runs.length };
 }
 
+// Safari/iOS may show an "Allow download?" sheet first; revoking the blob URL too early breaks the
+// download, so keep it alive for a minute.
+export const DOWNLOAD_REVOKE_MS = 60000;
+
+export function createDownloader({ doc = document, urlApi = URL, schedule = setTimeout } = {}) {
+  return (filename, text) => {
+    const url = urlApi.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const a = doc.createElement('a');
+    a.href = url;
+    a.download = filename;
+    doc.body.appendChild(a);
+    a.click();
+    a.remove();
+    schedule(() => urlApi.revokeObjectURL(url), DOWNLOAD_REVOKE_MS);
+  };
+}
+
 // ---- Browser wiring (exercised manually; see Task 11) ----
 const DB_NAME = 'pip-runner';
 const STORE = 'handles';
@@ -102,14 +119,7 @@ export function browserDeps(explain) {
     storeDir: (dir) => idb('readwrite', (s) => s.put(dir, DIR_KEY)).catch(() => {}),
     pickDir: () => window.showDirectoryPicker({ id: 'pip-runner', mode: 'readwrite', startIn: 'downloads' }),
     explain,
-    download: (filename, text) => {
-      const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-      const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    },
+    download: createDownloader(),
     now: () => new Date(),
     log: (err) => console.warn('[pip-runner] folder save failed, downloading instead:', err),
   };

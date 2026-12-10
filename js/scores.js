@@ -41,20 +41,21 @@ export function leaderboard(session) {
 }
 
 export const STORAGE_KEY = 'pip-runner:session';
+export const LAST_SAVED_KEY = 'pip-runner:lastSaved'; // last session sent as a download, kept for re-download
 
-export function saveSessionToStorage(storage, session) {
-  storage.setItem(STORAGE_KEY, JSON.stringify(session));
+export function saveSessionToStorage(storage, session, key = STORAGE_KEY) {
+  storage.setItem(key, JSON.stringify(session));
 }
 
-export function loadSessionFromStorage(storage) {
+export function loadSessionFromStorage(storage, key = STORAGE_KEY) {
   try {
-    const s = JSON.parse(storage.getItem(STORAGE_KEY));
+    const s = JSON.parse(storage.getItem(key));
     return s && typeof s.id === 'string' && Array.isArray(s.runs) ? s : null;
   } catch {
     return null;
   }
 }
 
-export function clearSessionStorage(storage) {
-  storage.removeItem(STORAGE_KEY);
+export function clearSessionStorage(storage, key = STORAGE_KEY) {
+  storage.removeItem(key);
 }

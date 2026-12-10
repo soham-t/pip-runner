@@ -3,7 +3,7 @@ import { startLoop } from './loop.js';
 import { createGame } from './game.js';
 import {
   createSession, addRun, leaderboard, sanitizeName,
-  saveSessionToStorage, loadSessionFromStorage, clearSessionStorage,
+  saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, LAST_SAVED_KEY,
 } from './scores.js';
 import { saveSession, browserDeps, singleFlight } from './save.js';
 import { unlockAudio, setMuted, isMuted } from './audio.js';
@@ -88,6 +88,7 @@ function openNameScreen() {
   $('session-info').textContent = n
     ? `This session: ${plural(n, 'run')} so far. Save from the game-over screen.`
     : 'A new session starts now. Scores are saved when you end the session.';
+  $('btn-redownload').classList.toggle('hidden', !loadSessionFromStorage(store, LAST_SAVED_KEY));
   show('screen-name');
   if (!isTouch) $('player-name').focus();
 }
@@ -153,13 +154,16 @@ function explainFolderPick() {
 
 function describe(result) {
   if (result.method === 'file') return `Saved ${plural(result.count, 'run')} to ${result.filename} in your chosen folder.`;
-  if (result.method === 'download') return `Downloaded ${result.filename} (${plural(result.count, 'run')}) to your Downloads folder.`;
+  if (result.method === 'download') return `Downloading ${result.filename} (${plural(result.count, 'run')}). If it doesn't arrive, use "Download again" on the start screen.`;
   return 'Nothing to save yet.';
 }
 
 const persist = singleFlight(async (target) => {
   const result = await saveSession(target, browserDeps(explainFolderPick));
-  toast(describe(result), 5000);
+  // A browser download can't be confirmed, so keep a copy that can be downloaded again.
+  if (result.method === 'download') saveSessionToStorage(store, target, LAST_SAVED_KEY);
+  else if (result.method === 'file') clearSessionStorage(store, LAST_SAVED_KEY);
+  toast(describe(result), 6000);
   return result;
 });
 
@@ -190,6 +194,13 @@ $('player-name').addEventListener('keydown', (e) => {
 $('btn-again').addEventListener('click', beginRun);
 $('btn-switch').addEventListener('click', openNameScreen);
 $('btn-end').addEventListener('click', endSession);
+$('btn-redownload').addEventListener('click', async () => {
+  const last = loadSessionFromStorage(store, LAST_SAVED_KEY);
+  if (!last) return;
+  $('btn-redownload').disabled = true;
+  try { await persist(last); } catch (err) { console.error(err); toast('Could not save. Please try again.', 5000); }
+  finally { $('btn-redownload').disabled = false; openNameScreen(); }
+});
 const canSkipIntro = () => game.phase === 'intro' && performance.now() - runStartedAt > SKIP_GUARD_MS;
 window.addEventListener('keydown', () => { if (canSkipIntro()) game.skipIntro(); });
 canvas.addEventListener('pointerdown', () => { if (canSkipIntro()) game.skipIntro(); });

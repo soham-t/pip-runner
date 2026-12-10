@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import {
   computeScore, sessionId, createSession, sanitizeName, addRun, leaderboard,
-  saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, STORAGE_KEY,
+  saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, STORAGE_KEY, LAST_SAVED_KEY,
 } from '../js/scores.js';
 
 function fakeStorage() {
@@ -60,4 +60,15 @@ test('scores: session survives a storage round trip; bad data loads as null', ()
   eq(loadSessionFromStorage(st), null);
   st.setItem(STORAGE_KEY, '{"id":"x"}');
   eq(loadSessionFromStorage(st), null);
+});
+
+test('scores: a downloaded session is kept under its own key so it can be downloaded again', () => {
+  const st = fakeStorage();
+  const s = createSession();
+  addRun(s, run('Asha', 42));
+  saveSessionToStorage(st, s, LAST_SAVED_KEY);
+  eq(loadSessionFromStorage(st, LAST_SAVED_KEY), s);
+  eq(loadSessionFromStorage(st), null, 'the live session key is untouched');
+  clearSessionStorage(st, LAST_SAVED_KEY);
+  eq(loadSessionFromStorage(st, LAST_SAVED_KEY), null);
 });

@@ -1,6 +1,6 @@
 import { test, assert, eq } from './harness.js';
 import {
-  csvEscape, appendCsv, CSV_HEADER, FILE_NAME, fallbackFilename, saveSession, singleFlight, runToRow,
+  csvEscape, appendCsv, CSV_HEADER, FILE_NAME, fallbackFilename, saveSession, singleFlight, runToRow, createDownloader,
 } from '../js/save.js';
 
 const HEADER = 'date,time,session_id,player,score,coins,distance_m,obstacles_punched,fights_survived,banknotes';
@@ -131,4 +131,18 @@ test('save: singleFlight runs once for overlapping calls, then allows another', 
   eq([a, b, calls], [1, 1, 1]);
   await f();
   eq(calls, 2);
+});
+
+test('save: the download link stays alive long enough for slow "Allow download?" prompts', () => {
+  const calls = { clicked: 0, revoked: [], scheduled: [] };
+  const anchor = { click() { calls.clicked++; }, remove() {} };
+  const doc = { createElement: () => anchor, body: { appendChild() {} } };
+  const urlApi = { createObjectURL: () => 'blob:x', revokeObjectURL: (u) => calls.revoked.push(u) };
+  const schedule = (fn, ms) => calls.scheduled.push({ fn, ms });
+  createDownloader({ doc, urlApi, schedule })('scores.csv', 'a,b\n');
+  eq(anchor.download, 'scores.csv'); eq(anchor.href, 'blob:x'); eq(calls.clicked, 1);
+  eq(calls.revoked.length, 0, 'not revoked straight away');
+  assert(calls.scheduled[0].ms >= 30000, `revoked after only ${calls.scheduled[0].ms} ms`);
+  calls.scheduled[0].fn();
+  eq(calls.revoked, ['blob:x']);
 });
