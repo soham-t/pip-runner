@@ -2,7 +2,7 @@
 // touched. A skilled robot must clear all 20 levels without losing a life; a relaxed one must run
 // out of lives in levels 6-10. COURSE_TUNE in js/levels.js is tuned until both hold.
 import { test, assert } from './harness.js';
-import { headless } from './headless.js';
+import { headless, clearCourse } from './headless.js';
 import { createInput } from '../js/input.js';
 import { mulberry32, randInt } from '../js/rng.js';
 import { createBody, startJump, stepBody, aabb, setSize, ledgeContact } from '../js/physics.js';
@@ -22,7 +22,7 @@ const HOLDS = [14, 6, 1]; // full jump first, then shorter hops
 const REPLAN = 8; // an uncommitted plan is thought through again at least this often (frames)
 const ROOM = [6, 2, 0]; // frames on top of its reaction time it would like on the ground after a landing, most first
 const CROUCH_LEAD = 4; // frames before a head-band flyer reaches Pip's front that the robot crouches
-const BACK = { now: -1, air: -1, land: -1 }; // walk back the whole time: how it dodges a falling rock
+const BACK = { now: -1, air: -1, land: -1 }; // walk back the whole time: how it dodges a falling rock (only then)
 const SPEED_EASE = 180; // frames js/game.js takes to ramp the scroll up to a new level's speed
 const PUNCH_CD = Math.round(PUNCH_COOLDOWN_MS / FRAME_MS) + 1; // frames from one punch press to the next the robot can make
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
@@ -50,13 +50,20 @@ function walkTo(x, dir) {
   return x;
 }
 
+// What a player can see of the obstacles: those whose front is on screen, less any rock whose
+// shadow has not appeared yet (the game draws neither rock nor shadow until then).
+function inView(st) {
+  const edge = st.scrollX + W;
+  return st.world.obstacles.filter((o) => o.x < edge && !(o.type === 'rock' && o.t === null));
+}
+
 // What a player sees: the course up to the screen's right edge. Gaps, steps and floats are cut at
-// the edge (floats copied, as they bob); an obstacle counts once its front is on screen; anything
-// that starts past the edge is left out.
+// the edge (floats copied, as they bob); an obstacle counts once its front is on screen (see
+// inView); anything that starts past the edge is left out.
 function onScreen(st) {
   const edge = st.scrollX + W;
   const cut = (list) => list.filter((o) => o.x < edge).map((o) => ({ ...o, w: Math.min(o.w, edge - o.x) }));
-  const obstacles = st.world.obstacles.filter((o) => o.x < edge);
+  const obstacles = inView(st);
   return {
     gaps: cut(st.world.gaps), steps: cut(st.world.steps), platforms: cut(st.world.platforms), obstacles,
     flyers: obstacles.filter((o) => o.flyer).map((o) => ({ ...o })),
@@ -70,7 +77,7 @@ function sight(st) {
   const ahead = st.scrollX + st.pip.x;
   let n = 0;
   const w = st.world;
-  for (const o of [...w.gaps, ...w.steps, ...w.platforms, ...w.obstacles]) {
+  for (const o of [...w.gaps, ...w.steps, ...w.platforms, ...inView(st)]) {
     if (o.x + o.w > ahead && o.x < edge) n += o.x + o.w <= edge ? 2 : 1;
   }
   return n;
@@ -253,7 +260,8 @@ export function courseRobot(r, who, seed) {
       const home = walkTo(p.x, 1) > p.x;
       if (home && simulate(st, Infinity, 0, LOOK, -1, 0, HOME, duck) === Infinity) { steer = HOME; quiet = QUIET; }
       else if (simulate(st, Infinity, 0, LOOK, -1, 0, RUN, duck) === Infinity) { steer = RUN; quiet = QUIET; }
-      else if (simulate(st, Infinity, 0, LOOK, -1, 0, BACK, duck) === Infinity) { steer = BACK; quiet = QUIET; }
+      // Walking back only puts most dangers off; a sensible player does it for a falling rock alone.
+      else if (inView(st).some((o) => o.type === 'rock' && o.alive) && simulate(st, Infinity, 0, LOOK, -1, 0, BACK, duck) === Infinity) { steer = BACK; quiet = QUIET; }
       else {
         plan = { ...planJump(st, who.react, duck), sight: sight(st), fixed: false, age: 0 };
         steer = plan.steer;
@@ -270,14 +278,14 @@ export function courseRobot(r, who, seed) {
       hold = plan.hold;
       plan = null;
       phase = 'air';
-      seen = steer.air > 0 || steer.land > 0 ? new Set(st.world.obstacles.filter((o) => o.x < st.scrollX + W)) : null;
+      seen = steer.air > 0 || steer.land > 0 ? new Set(inView(st)) : null;
       noticed = Infinity;
     } else if (plan) plan.wait--;
     // Walking home through a jump lands it further on, which eats the room a chain leaves after a
     // centred jump (chainNextX). Seeing a new hazard come on screen in the meantime, it stops walking
     // once its reaction time has passed, if that is safe.
     if (seen && phase !== 'now') {
-      if (noticed === Infinity && st.world.obstacles.some((o) => o.alive && o.x < st.scrollX + W && !seen.has(o))) noticed = frame;
+      if (noticed === Infinity && inView(st).some((o) => o.alive && !seen.has(o))) noticed = frame;
       if (frame - noticed >= who.react) {
         if (simulate(st, Infinity, 0, LOOK, -1, 0, RUN, duck) === Infinity) steer = RUN;
         seen = null;
@@ -330,10 +338,42 @@ test('course robots: a relaxed player (20-frame reactions, ±4 frames off) runs 
   assert(inBand >= 7, `only ${inBand}/10 died in levels 6-10: ${died.map((n) => n ?? '-').join(' ')}`);
 });
 
-// The world as robot `twin` sees it: the real one plus a wall of junk that starts past the screen's
-// right edge (pits, steps, floats, spikes, walls, barrels). A robot that only uses what is on screen
-// must decide exactly as it does on the real world.
-function withJunkPastEdge(world, edge) {
+// Spec §5.2: a rock aims where an unsteered Pip would be, and its 60-frame shadow is more than any
+// level's react, so the robot must step aside. Laid alone on a cleared course at the robot's spot.
+test('course robots: a skilled player steps aside from a falling rock without losing a life', () => {
+  for (const n of [13, 16, 20]) {
+    const r = headless(1);
+    const st = r.st;
+    r.game.debug.jumpTo(n, 100);
+    st.nextFightAt = Infinity;
+    st.world.nextDoorX = Infinity;
+    st.world.doors = [];
+    clearCourse(st);
+    const tick = courseRobot(r, SKILLED, 1);
+    for (let i = 0; i < 120; i++) { tick(); r.game.update(); } // walks to its spot
+    st.invuln = 0;
+    st.lives = 3;
+    const rock = makeFlyer('rock', st.scrollX + st.pip.x + 600, st.speed);
+    st.world.obstacles.push(rock);
+    let stepped = false;
+    let shadowAt = null;
+    for (let i = 0; i < 240; i++) {
+      tick();
+      if (rock.t !== null && r.input.isHeld('left')) stepped = true;
+      r.game.update();
+      if (shadowAt === null && rock.t !== null) shadowAt = st.pip.x;
+    }
+    assert(shadowAt !== null && !rock.alive, `level ${n}: the rock never fell`);
+    assert(stepped, `level ${n}: the robot never stepped aside`);
+    assert(st.lives === 3, `level ${n}: lost a life to the rock`);
+  }
+});
+
+// The world as a twin robot sees it: the real one plus a wall of junk that starts past the screen's
+// right edge (pits, steps, floats, spikes, walls, barrels, flyers). A robot that only uses what is on
+// screen must decide exactly as it does on the real world.
+function withJunkPastEdge(world, st) {
+  const edge = st.scrollX + W;
   const gaps = [...world.gaps];
   const steps = [...world.steps];
   const platforms = [...world.platforms];
@@ -350,9 +390,18 @@ function withJunkPastEdge(world, edge) {
   return { ...world, gaps, steps, platforms, obstacles };
 }
 
-// Plays a course run with `who` and a twin robot that sees junk past the screen edge. Returns the
-// reaction-rule breaches (a jump or punch press fewer than react - 1 frames after a landing or a
-// punch) and the first frame where the twin's input differed (it saw past the edge), else -1.
+// The real world plus a rock 300 px ahead of Pip whose shadow has not appeared: the game draws
+// nothing for it yet, so a robot that only uses what a player sees must decide as it does without it.
+function withHiddenRock(world, st) {
+  return { ...world, obstacles: [...world.obstacles, makeFlyer('rock', st.scrollX + st.pip.x + 300, st.speed)] };
+}
+
+const TWINS = [['junk past the screen edge', withJunkPastEdge], ['a rock with no shadow yet', withHiddenRock]];
+
+// Plays a course run with `who` and one twin robot per TWINS world, which adds only things a player
+// cannot see. Returns the reaction-rule breaches (a jump, punch or crouch press fewer than react - 1
+// frames after a landing, punch or crouch) and, per twin, the first frame where its input differed
+// (it used something unseen), else -1.
 function auditRun(seed, who, maxM) {
   const r = headless(seed);
   const st = r.st;
@@ -360,10 +409,12 @@ function auditRun(seed, who, maxM) {
   st.nextFightAt = Infinity;
   st.world.nextDoorX = Infinity;
   st.world.doors = [];
-  const twinInput = createInput();
-  const twinSt = new Proxy(st, { get: (t, k) => (k === 'world' ? withJunkPastEdge(t.world, t.scrollX + W) : t[k]) });
   const tick = courseRobot(r, who, seed);
-  const twin = courseRobot({ st: twinSt, input: twinInput }, who, seed);
+  const twins = TWINS.map(([, view]) => {
+    const input = createInput();
+    const twinSt = new Proxy(st, { get: (t, k) => (k === 'world' ? view(t.world, t) : t[k]) });
+    return { input, tick: courseRobot({ st: twinSt, input }, who, seed) };
+  });
   const breaches = [];
   let frame = 0;
   let wasGround = st.pip.onGround;
@@ -376,25 +427,27 @@ function auditRun(seed, who, maxM) {
     }
     press(a);
   };
-  let differs = -1;
+  const differs = twins.map(() => -1);
   while (r.game.phase === 'run' && st.scrollX / PX_PER_M < maxM) {
     if (st.pip.onGround && !wasGround) lastEvent = frame;
     wasGround = st.pip.onGround;
     st.seeds = [];
-    twin();
+    for (const t of twins) t.tick();
     tick();
-    if (differs < 0 && ['jump', 'action', 'left', 'right', 'crouch'].some((a) => r.input.isHeld(a) !== twinInput.isHeld(a))) differs = frame;
+    twins.forEach((t, i) => {
+      if (differs[i] < 0 && ['jump', 'action', 'left', 'right', 'crouch'].some((a) => r.input.isHeld(a) !== t.input.isHeld(a))) differs[i] = frame;
+    });
     r.game.update();
     frame++;
   }
   return { breaches, differs };
 }
 
-test('course robots: they react (jump, punch, crouch) no faster than their reaction time, and only use what is on screen', () => {
+test('course robots: they react (jump, punch, crouch) no faster than their reaction time, and only use what a player sees', () => {
   for (const [who, seed] of [[SKILLED, 1], [RELAXED, 1], [RELAXED, 3]]) {
     const { breaches, differs } = auditRun(seed, who, END_M);
     const tag = `react ${who.react} seed ${seed}`;
     assert(breaches.length === 0, `${tag}: ${breaches.length} early presses, first ${breaches[0]}`);
-    assert(differs < 0, `${tag}: junk past the screen edge changed its input at frame ${differs}`);
+    TWINS.forEach(([what], i) => assert(differs[i] < 0, `${tag}: ${what} changed its input at frame ${differs[i]}`));
   }
 });

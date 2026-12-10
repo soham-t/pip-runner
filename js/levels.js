@@ -93,18 +93,19 @@ export const APPLE_TUNE = [
 // a skilled player (8-frame reactions) clears all 20 levels; a relaxed one (20 frames) runs out of
 // lives in levels 6-10. Its losses only start once chainReact (react - 10) is near its 20 frames
 // and chains run to 4 pieces, hence the step from level 5 to 6. Flyers retune (moves-and-flyers):
-// once the robots crouch under birds and swoopers, hop bats, step aside from rocks, respect solid
-// ledges and time their landings to punch what follows, the flyer share below holds both rules with
-// every other column unchanged; the relaxed robot still dies mostly in level 6, now and then to a
-// flyer, and the skilled one clears seeds 1-40.
+// the robots now crouch under birds and swoopers, hop bats, step aside from rocks, respect solid
+// ledges and land with time to punch what follows, which left the relaxed one surviving past level
+// 10. Levels 6-10 were made harder for it: flyerShare rises to 0.3 by level 8 (levels 11-12 come up
+// to 0.3 so it never drops), hazardShare is 0.9 and chain 0.9 from level 6. The tests check seeds
+// 1-5 for the skilled robot and 1-10 for the relaxed one.
 const REACT = [40, 40, 40, 30, 24, 18, 17, 16, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12];
-const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.8, 0.83, 0.86, 0.87, 0.88, 0.89, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.91, 0.91, 0.92, 0.92];
-const CHAIN = [0, 0, 0, 0.2, 0.3, 0.8, 0.85, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9];
+const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.8, 0.83, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.91, 0.91, 0.92, 0.92];
+const CHAIN = [0, 0, 0, 0.2, 0.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9];
 const CHAIN_MAX = [0, 0, 0, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
 const PUNCH_SHARE = [0.5, 0.5, 0.5, 0.5, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.58, 0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65];
 const HEART_SHARE = [0.2, 0.2, 0.2, 0.18, 0.17, 0.16, 0.14, 0.13, 0.12, 0.1, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
 // flyerShare: the chance a hazard is a flyer (spec §5.2): none in level 1, birds from level 2.
-const FLYER_SHARE = [0, 0.08, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26, 0.28, 0.3, 0.31, 0.33, 0.33, 0.34, 0.34, 0.35, 0.35];
+const FLYER_SHARE = [0, 0.08, 0.1, 0.12, 0.14, 0.22, 0.26, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.31, 0.33, 0.33, 0.34, 0.34, 0.35, 0.35];
 export const COURSE_TUNE = REACT.map((react, i) => ({
   react, hazardShare: HAZARD_SHARE[i], chain: CHAIN[i], chainMax: CHAIN_MAX[i], punchShare: PUNCH_SHARE[i], heartShare: HEART_SHARE[i], flyerShare: FLYER_SHARE[i],
 }));
