@@ -1,6 +1,6 @@
 # Pip Runner
 
-Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump, punch and shoot your way through an endless world.
+Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump, punch and shoot your way through 20 levels and 10 worlds, then beat Apple in a boss fight to get it back.
 
 **Play:** https://soham-t.github.io/pip-runner/
 
@@ -11,6 +11,7 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 | Move forward / back | → / ← or D / A | ▶ / ◀ buttons |
 | Jump (hold for higher) | Space, ↑ or W | Jump button |
 | Punch (Fire during Apple fights) | X or J | Punch / Fire button |
+| Shield (Apple fights, level 5+) | Hold C | Shield button |
 | Pause | P or Esc | ❚❚ |
 | Mute | M | — |
 
@@ -18,13 +19,19 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 - **Jump** over spikes, gaps and rolling barrels.
 - **Punch** through cracked walls and spiky Grumbles. They're too tall to jump.
 - **Coins:** collect them along the ground, in arcs over gaps, and on floating platforms.
-- **Apple fights:** Apple comes back every so often. Obstacles stop and Pip draws a blaster. Every hit takes a chunk off Apple's life bar at the top and pushes him back. Empty the bar and he flies off. If he reaches you with the poison bottle, it's game over.
+- **Levels:** every kilometre is a new level (20 in all), a little faster each time. The world changes every two levels: meadow, sunset hills, night town, misty forest, desert canyon, snow peaks, river delta, seaside docks, volcano and Apple's fortress. Expect steps and ledges, and from level 13 water and lava to hop across on logs, piers and stones.
+- **Power-ups:** magnet, double coins, star (smash anything) and extra hearts (up to 5).
+- **Combo:** keep collecting and punching without a break for ×2 up to ×5 points.
+- **Sky doors:** from level 2, a glowing door hides a 12-second bonus stage full of coins.
+- **Apple fights:** once per level. From level 5 Apple fires back (hold C to shield; you can't fire while shielding), later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules for power shots. At 20 km comes the three-phase boss; beat him to win.
 
-**Score** = metres + 10 per coin + 25 per punch + 5 per banknote + 100 per Apple fight survived.
+**Score** = metres + points (coins, punches and banknotes times your combo, plus 100 per fight, 50 per armour broken and 5000 for beating the boss).
 
 ## High scores
 
 Every run goes on the game-over leaderboard, which has two tabs: **All time** (every saved run, best first) and **This session**. Beat every earlier run and you'll see **New all-time best!** Press **End session & save** to save the session.
+
+The board shows the level each run reached; 👑 marks runs that beat the boss. Older score files keep working and pick up the two new columns (level, champion) the next time you save.
 
 - **Chrome / Edge on a computer:** pick your Downloads folder once, and scores are added to `pip-runner-highscores.csv`. The browser asks you to confirm on each new visit.
 - **Safari, Firefox and phones:** a CSV file is downloaded instead.
