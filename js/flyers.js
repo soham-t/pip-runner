@@ -55,11 +55,9 @@ export function stepFlyer(o, scrollX, pipMid, speed) {
   } else if (o.type === 'swooper') {
     o.y = swoopY(o, pipMid);
   } else if (o.type === 'rock') {
-    if (o.t === null && o.x + o.w / 2 - pipMid <= speed * ROCK_WARN) o.t = 0;
-    if (o.t !== null) {
-      o.t++;
-      o.y = rockY(o.t, o.h);
-      if (o.t >= ROCK_WARN) o.alive = false;
-    }
+    if (o.t === null) {
+      if (o.x + o.w / 2 - pipMid <= speed * ROCK_WARN) { o.t = 0; o.y = rockY(0, o.h); } // the shadow appears
+    } else if (o.t >= ROCK_WARN) o.alive = false; // it landed last frame: shatters
+    else { o.t++; o.y = rockY(o.t, o.h); } // box on the ground at t = ROCK_WARN, the frame it hits
   }
 }

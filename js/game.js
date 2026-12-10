@@ -562,6 +562,7 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const o of s.world.obstacles) {
       if (!o.alive || !o.flyer) continue;
       stepFlyer(o, s.scrollX, mid, s.speed);
+      if (o.type === 'rock' && !o.alive) { burst({ x: o.x - s.scrollX, y: o.y, w: o.w, h: o.h }, '#8a8070'); sfx.hit && sfx.hit(); }
       if (DUCK.has(o.type) && o.x - s.scrollX < C.W) showTip('crouch', '↓ to crouch');
     }
   }
@@ -731,6 +732,7 @@ export function createGame(ctx, input, { onGameOver }) {
       s.fightT++;
       const pipFront = s.scrollX + s.pip.x - 10;
       const ahead = w.obstacles.some((o) => o.alive && o.x + o.w > pipFront)
+        || w.platforms.some((p) => p.solid && p.x + p.w > pipFront) // a brick ledge would bonk every capsule jump
         || w.steps.some((q) => q.x + q.w > pipFront)
         || w.gaps.some((g) => (g.kind === 'water' || g.kind === 'lava') && g.x + g.w > pipFront);
       if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
@@ -895,8 +897,8 @@ export function createGame(ctx, input, { onGameOver }) {
       else if (o.type === 'wall') art.drawWall(ctx, b);
       else if (o.type === 'bird') art.drawBird(ctx, b, s.clock, s.theme);
       else if (o.type === 'bat') art.drawBat(ctx, b, s.clock, s.theme);
-      else if (o.type === 'swooper') art.drawSwooper(ctx, b, s.clock);
-      else if (o.type === 'rock') { if (o.t !== null) { art.drawShadow(ctx, b.x + b.w / 2); art.drawRock(ctx, b); } }
+      else if (o.type === 'swooper') { art.drawDiveMark(ctx, b.x + b.w / 2); art.drawSwooper(ctx, b, s.clock, s.theme); }
+      else if (o.type === 'rock') { if (o.t !== null) { art.drawShadow(ctx, b.x + b.w / 2); art.drawRock(ctx, b, s.theme); } }
       else art.drawGrumble(ctx, b, s.clock);
     }
     for (const q of s.squashes) if (onScreen(q.x - sx, q.w)) art.drawSquashedGrumble(ctx, { x: q.x - sx, y: q.y, w: q.w, h: q.h }, q.t);

@@ -539,21 +539,35 @@ export function drawBat(ctx, b, t, world = 0) {
 }
 
 // A swooping hawk, wings spread.
-export function drawSwooper(ctx, b, t) {
+// A small mark on the ground where a swooper will dive.
+export function drawDiveMark(ctx, x) {
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x - 10, GROUND_Y - 3); ctx.lineTo(x, GROUND_Y - 13); ctx.lineTo(x + 10, GROUND_Y - 3); ctx.stroke();
+}
+
+// Rock [fill, edge, glint] per world.
+const ROCK_TINT = [
+  ['#7d7468', '#4a443c', '#a39888'], ['#8a6a50', '#55402e', '#b89878'], ['#6a6a80', '#3a3a50', '#9a9ab0'], ['#6a7a5a', '#3a4a2e', '#96a886'], ['#a08a60', '#6a5a38', '#c8b488'],
+  ['#8aa0b0', '#506878', '#c0d4e0'], ['#4a8a90', '#265a60', '#80b8be'], ['#b8b8b8', '#707070', '#e8e8e8'], ['#6a3a30', '#3a1a14', '#9a6a5e'], ['#58585e', '#2a2a2e', '#88888e'],
+];
+
+export function drawSwooper(ctx, b, t, world = 0) {
+  const [body, wing] = FLYER_TINT[world] ?? FLYER_TINT[0];
   const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
   const tilt = Math.sin(t * 0.2) * 3;
-  ctx.fillStyle = '#6b4a2a';
+  ctx.fillStyle = wing;
   ctx.beginPath(); ctx.moveTo(b.x - 6, cy - 6 + tilt); ctx.lineTo(cx, cy + 4); ctx.lineTo(b.x + b.w + 6, cy - 6 - tilt); ctx.lineTo(cx, cy - 2); ctx.fill();
-  ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 12, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f2f2f2'; ctx.beginPath(); ctx.arc(cx, cy + 10, 6, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffb000'; ctx.beginPath(); ctx.moveTo(cx - 3, cy + 15); ctx.lineTo(cx + 3, cy + 15); ctx.lineTo(cx, cy + 20); ctx.fill();
 }
 
-export function drawRock(ctx, b) {
-  ctx.fillStyle = '#7d7468';
+export function drawRock(ctx, b, world = 0) {
+  const [fill, edge, glint] = ROCK_TINT[world] ?? ROCK_TINT[0];
+  ctx.fillStyle = fill;
   ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0.3, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#4a443c'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#a39888'; ctx.beginPath(); ctx.arc(b.x + b.w * 0.38, b.y + b.h * 0.35, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = glint; ctx.beginPath(); ctx.arc(b.x + b.w * 0.38, b.y + b.h * 0.35, 5, 0, Math.PI * 2); ctx.fill();
 }
 
 export function drawShadow(ctx, x) {

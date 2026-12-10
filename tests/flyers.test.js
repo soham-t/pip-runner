@@ -67,15 +67,18 @@ test('flyers: a rock\'s shadow comes 60 frames before impact, where an unsteered
   const o = makeFlyer('rock', 3000, speed);
   let mid = 1000;
   let shadowAt = -1;
-  let f = 0;
-  for (; f < 400 && o.alive; f++) {
+  let impactAt = -1;
+  let midAtImpact = 0;
+  for (let f = 0; f < 400 && o.alive; f++) {
     mid += speed;
     stepFlyer(o, mid - 200, mid, speed);
     if (o.t !== null && shadowAt < 0) shadowAt = f;
+    if (o.t === ROCK_WARN && impactAt < 0) { impactAt = f; midAtImpact = mid; eq(o.y + o.h, GROUND_Y, 'on the ground at impact'); }
     if (o.t !== null && o.t <= ROCK_WARN - ROCK_FALL) assert(o.y + o.h < 0, 'off the top until it falls');
   }
-  eq(f - shadowAt, ROCK_WARN, 'impact 60 frames after the shadow');
-  assert(Math.abs(mid - (o.x + o.w / 2)) <= speed, 'right where Pip is');
+  eq(impactAt - shadowAt, ROCK_WARN, 'impact 60 frames after the shadow');
+  assert(!o.alive, 'shattered after landing');
+  assert(Math.abs(midAtImpact - (o.x + o.w / 2)) <= speed, 'right where Pip is');
   eq(rockY(ROCK_WARN, 40), GROUND_Y - 40);
 });
 
@@ -162,4 +165,33 @@ test('flyers: the crouch tip shows the first time a bird or swooper comes on scr
   st.world.obstacles.push(makeFlyer('bird', st.scrollX + 1100, st.speed, true));
   step(r, 40);
   assert(st.tip && /crouch/.test(st.tip.text), 'tip is up');
+});
+
+test('flyers: a standing Pip is hit by a bat, and a crouched Pip does not dodge a rock', () => {
+  const bat = setUp();
+  bat.st.world.obstacles.push(makeFlyer('bat', bat.st.scrollX + 600, bat.st.speed, true));
+  live(bat.r, 150);
+  eq(bat.st.lives, 2);
+  const rock = setUp();
+  const o = makeFlyer('rock', rock.st.scrollX + rock.st.pip.x + 900, rock.st.speed);
+  rock.st.world.obstacles.push(o);
+  rock.r.input.press('crouch');
+  live(rock.r, 300);
+  eq(rock.st.lives, 2);
+  assert(!o.alive, 'the rock shattered');
+});
+
+test('flyers: a fight warning waits for a solid ledge ahead to scroll past', () => {
+  const { r, st } = setUp();
+  st.world.obstacles = [];
+  const q = { x: st.scrollX + st.pip.x + 900, y: 350, w: 200, h: 16, solid: true };
+  st.world.platforms.push(q);
+  st.nextFightAt = 0;
+  let early = false;
+  for (let i = 0; i < 2000 && st.fight !== 'fight'; i++) {
+    live(r, 1);
+    if (st.fight === 'fight' && st.scrollX + st.pip.x - 10 < q.x + q.w) early = true;
+  }
+  eq(early, false, 'no fight with the ledge still ahead');
+  eq(st.fight, 'fight', 'then the fight starts');
 });
