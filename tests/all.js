@@ -4,3 +4,4 @@ import './world.test.js';
 import './scores.test.js';
 import './save.test.js';
 import './apple.test.js';
+import './input.test.js';
