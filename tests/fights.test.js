@@ -3,7 +3,7 @@ import { mulberry32 } from '../js/rng.js';
 import { levelSpec, fightAtM } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
 import { GROUND_Y } from '../js/constants.js';
-import { createAttacks, attackStep, BLOB_SPEED } from '../js/fight.js';
+import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, POWER_FRAMES } from '../js/fight.js';
 import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
 
@@ -214,4 +214,76 @@ test('fights: armoured Apples at levels 9, 11, 13, 15 and from 17; breaking the 
   step(r);
   eq(a.armour, 0);
   eq(st.points, points + 50);
+});
+
+test('fights: from level 13 an attack is a blob, a burst or a bottle, equally often', () => {
+  const rng = mulberry32(5);
+  const n = { blob: 0, burst: 0, bottle: 0 };
+  for (let i = 0; i < 3000; i++) {
+    const p = planAttack({ ...CFG, mixed: true }, rng);
+    if (p.length === 2) { n.burst++; eq(p.map((q) => q.kind), ['blob', 'blob']); eq(p[1].wait, BURST_GAP); }
+    else n[p[0].kind]++;
+  }
+  for (const k of Object.keys(n)) assert(Math.abs(n[k] / 3000 - 1 / 3) < 0.03, `${k}: ${n[k]}`);
+  for (let i = 0; i < 50; i++) eq(planAttack(CFG, rng), [{ kind: 'blob', wait: 30 }], 'before level 13: single blobs');
+});
+
+test('fights: a bottle lands on its target after 50 frames', () => {
+  const b = createBottle({ x: 700, y: 380, w: 44, h: 80 }, 220);
+  for (let f = 1; f < BOTTLE_FRAMES; f++) assert(!stepBottle(b), `landed early at ${f}`);
+  assert(stepBottle(b), 'lands on frame 50');
+  eq(Math.round(b.x + b.w / 2), 220);
+});
+
+function bottleAt(st, dx = 0) {
+  const a = st.apple;
+  st.shots.push(createBottle(appleBox(a, st.pip.x), st.pip.x + st.pip.w / 2 + dx));
+}
+
+test('fights: a bottle splash costs a life; the shield or walking away avoids it', () => {
+  const hit = duelAt(13);
+  hit.st.lives = 3; hit.st.invuln = 0; hit.a.atk.cd = 1e9;
+  bottleAt(hit.st);
+  live(hit.r, BOTTLE_FRAMES + 2);
+  eq(hit.st.lives, 2);
+
+  const shielded = duelAt(13);
+  shielded.st.lives = 3; shielded.st.invuln = 0; shielded.a.atk.cd = 1e9;
+  bottleAt(shielded.st);
+  shielded.r.input.press('shield');
+  live(shielded.r, BOTTLE_FRAMES + 2);
+  eq(shielded.st.lives, 3);
+
+  const walker = duelAt(13);
+  walker.st.lives = 3; walker.st.invuln = 0; walker.a.atk.cd = 1e9;
+  bottleAt(walker.st);
+  walker.r.input.press('left');
+  live(walker.r, BOTTLE_FRAMES + 2);
+  eq(walker.st.lives, 3);
+  assert(SPLASH_R === 40);
+});
+
+test('fights: boosters float in from level 3 fights, 420-540 frames apart', () => {
+  const { st } = duelAt(3);
+  assert(st.boostCd >= 400 && st.boostCd <= 540, `first booster in ${st.boostCd} frames`);
+  const two = duelAt(2);
+  eq(two.st.boostCd, Infinity, 'none in level 2');
+});
+
+test('fights: a booster gives 6 s of power shots: 2 damage, 1.5x pushback, refreshed by another', () => {
+  const { r, a, st } = duelAt(3);
+  st.capsules.push({ x: st.pip.x, y: st.pip.y, w: 26, h: 26 });
+  step(r);
+  eq(st.power, POWER_FRAMES);
+  r.input.press('action');
+  step(r, 2);
+  assert(st.bullets.some((b) => b.power), 'power bullets');
+  r.input.release('action');
+  const life = a.life;
+  for (let i = 0; i < 80 && a.life === life; i++) step(r);
+  eq(life - a.life, 2, 'a power shot takes 2 life');
+  step(r, 100);
+  st.capsules.push({ x: st.pip.x, y: st.pip.y, w: 26, h: 26 });
+  step(r);
+  eq(st.power, POWER_FRAMES, 'refreshed');
 });

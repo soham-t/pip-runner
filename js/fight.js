@@ -1,5 +1,5 @@
 // Apple's attacks and Pip's shield. Pure state helpers on plain objects; game.js wires them up.
-import { GROUND_Y } from './constants.js';
+import { W, GROUND_Y } from './constants.js';
 import { randInt } from './rng.js';
 
 export const BLOB_SPEED = 7;
@@ -11,8 +11,12 @@ export function createAttacks(rng, cfg) {
 }
 
 // What Apple throws next. Each entry waits `wait` frames after the one before it.
+export const BURST_GAP = 12;
+
 export function planAttack(cfg, rng) {
-  return [{ kind: 'blob', wait: cfg.warn }];
+  const kind = cfg.mixed ? ['blob', 'burst', 'bottle'][randInt(rng, 0, 2)] : 'blob';
+  if (kind === 'burst') return [{ kind: 'blob', wait: cfg.warn }, { kind: 'blob', wait: BURST_GAP }];
+  return [{ kind, wait: cfg.warn }];
 }
 
 // One frame of Apple's attack timer: counts down, glows (aiming) for the warning, throws.
@@ -42,4 +46,36 @@ export function createBlob(appleBox) {
 // The bubble in front of and above Pip while he holds the shield.
 export function shieldBox(pip) {
   return { x: pip.x - 6, y: pip.y - 14, w: pip.w + 30, h: pip.h + 20 };
+}
+
+export const BOTTLE_FRAMES = 50;
+export const SPLASH_R = 40;
+const LOB_HEIGHT = 150;
+
+// A bottle lobbed from Apple's hand that lands, BOTTLE_FRAMES later, with its centre on targetX.
+export function createBottle(appleBox, targetX) {
+  const b = { kind: 'bottle', x0: appleBox.x - 10, y0: appleBox.y + 20, tx: targetX, t: 0, w: 14, h: 20 };
+  b.x = b.x0;
+  b.y = b.y0;
+  return b;
+}
+
+export function stepBottle(b) {
+  b.t++;
+  const f = Math.min(1, b.t / BOTTLE_FRAMES);
+  b.x = b.x0 + (b.tx - b.w / 2 - b.x0) * f;
+  b.y = b.y0 + (GROUND_Y - b.h - b.y0) * f - LOB_HEIGHT * Math.sin(Math.PI * f);
+  return b.t === BOTTLE_FRAMES;
+}
+
+export function splashBox(tx) {
+  return { x: tx - SPLASH_R, y: GROUND_Y - SPLASH_R, w: 2 * SPLASH_R, h: SPLASH_R };
+}
+
+export const POWER_FRAMES = 360;
+export const BOOST_EVERY = [420, 540];
+
+// A power capsule floating in from the right at jump height.
+export function createCapsule() {
+  return { x: W + 10, y: GROUND_Y - 120, w: 26, h: 26 };
 }

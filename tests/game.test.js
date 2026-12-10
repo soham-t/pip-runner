@@ -290,3 +290,28 @@ test('game: an armoured Apple is drawn in steel, and the life bar shows the armo
   assert(sample() !== bar, 'the steel armour bar disappears once the armour is gone');
   assert(body() !== helmet, 'the helmet is painted while armoured');
 });
+
+test('game: a booster capsule, a lobbed bottle with its shadow and power bullets are drawn in a real fight render', () => {
+  const { game } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  game.debug.jumpTo(13, 300);
+  st.nextFightAt = 12 * 1000 + 300.5;
+  for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
+  assert(st.apple && st.apple.state === 'fight', 'level 13 fight started');
+  clearAhead(st); st.world.steps = []; st.apple.atk.cd = 99999;
+  const ctx = game.debug.ctx;
+  const region = (x, y, w, h) => { game.render(); return Array.from(ctx.getImageData(x, y, w, h).data).join(','); };
+  const empty = region(300, 430, 60, 34);
+  st.shots.push({ kind: 'bottle', x0: 600, y0: 300, tx: 330, t: 25, x: 400, y: 200, w: 14, h: 20 });
+  assert(region(300, 430, 60, 34) !== empty, 'the bottle shadow is painted on the ground');
+  st.shots = [];
+  const cap = { x: 500, y: 300, w: 26, h: 26 };
+  const noCap = region(490, 290, 50, 50);
+  st.capsules.push(cap);
+  assert(region(490, 290, 50, 50) !== noCap, 'the capsule is painted');
+  st.capsules = [];
+  const noBullet = region(400, 340, 40, 30);
+  st.bullets.push({ x: 410, y: 350, w: 18, h: 9, power: true });
+  assert(region(400, 340, 40, 30) !== noBullet, 'the power bullet is painted');
+});

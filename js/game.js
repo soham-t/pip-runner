@@ -3,10 +3,10 @@ import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
-import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED } from './fight.js';
+import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, POWER_FRAMES, BOOST_EVERY } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
-import { mulberry32 } from './rng.js';
+import { mulberry32, randInt } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
 import { levelAt, levelSpec, LEVEL_M, fightAtM } from './levels.js';
@@ -77,7 +77,7 @@ export function createGame(ctx, input, { onGameOver }) {
       level: 1, theme: 0, themeFrom: null, themeT: 0,
       speedFrom: levelSpec(1).speed, speedTo: levelSpec(1).speed, speedT: SPEED_EASE, levelPop: null,
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
-      shots: [], shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
+      shots: [], capsules: [], power: 0, boostCd: Infinity, shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
       fight: 'none', fightT: 0, apple: null, fightLevel: 1,
@@ -159,6 +159,7 @@ export function createGame(ctx, input, { onGameOver }) {
     updateNotes();
     updateBullets();
     updateShots();
+    updateCapsules();
     tickParticles();
     checkLevel();
     tickLevelFx();
@@ -455,7 +456,10 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function fire() {
-    s.bullets.push({ x: s.pip.x + s.pip.w + 18, y: s.pip.y + C.GUN_Y_OFFSET, w: 12, h: 5 });
+    const power = s.power > 0;
+    s.bullets.push(power
+      ? { x: s.pip.x + s.pip.w + 14, y: s.pip.y + C.GUN_Y_OFFSET - 2, w: 18, h: 9, power }
+      : { x: s.pip.x + s.pip.w + 18, y: s.pip.y + C.GUN_Y_OFFSET, w: 12, h: 5, power });
     s.shotCd = toFrames(C.SHOT_COOLDOWN_MS); // same rate whether tapping or holding
     sfx.shot();
   }
@@ -465,7 +469,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.apple && s.apple.state === 'fight') {
       const ab = appleBox(s.apple, s.pip.x);
       for (const b of s.bullets) {
-        const res = !b.dead && aabb(b, ab) ? appleHit(s.apple) : false;
+        const res = !b.dead && aabb(b, ab) ? appleHit(s.apple, b.power ? 2 : 1, b.power ? 1.5 : 1) : false;
         if (res) {
           b.dead = true;
           if (res !== 'hit') plates(ab, res === 'armourBroken');
@@ -492,18 +496,42 @@ export function createGame(ctx, input, { onGameOver }) {
   function throwShot(kind) {
     const ab = appleBox(s.apple, s.pip.x);
     if (kind === 'blob') s.shots.push(createBlob(ab));
+    else s.shots.push(createBottle(ab, s.pip.x + s.pip.w / 2 + randInt(s.rng, -20, 20)));
     sfx.appleShot();
   }
 
   function updateShots() {
     const p = pipBox();
     const shield = s.shielding ? shieldBox(s.pip) : null;
+    const block = (sh) => { sh.dead = true; sfx.clang(); sparkle(sh.x, sh.y, '#9fd8ff'); };
     for (const sh of s.shots) {
-      if (sh.kind === 'blob') sh.x -= BLOB_SPEED;
-      if (shield && aabb(shield, sh)) { sh.dead = true; sfx.clang(); sparkle(sh.x, sh.y, '#9fd8ff'); continue; }
-      if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#2ecc71'); loseLife(false); }
+      if (sh.kind === 'blob') {
+        sh.x -= BLOB_SPEED;
+        if (shield && aabb(shield, sh)) block(sh);
+        else if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#2ecc71'); loseLife(false); }
+        continue;
+      }
+      const landed = stepBottle(sh);
+      if (shield && aabb(shield, sh)) { block(sh); continue; }
+      if (!landed) continue;
+      sh.dead = true;
+      const pipCx = p.x + p.w / 2;
+      if (shield && Math.abs(sh.tx - pipCx) <= SPLASH_R + 30) { block(sh); continue; }
+      burst({ x: sh.tx - 20, y: C.GROUND_Y - 30, w: 40, h: 20 }, '#2ecc71');
+      sfx.splat();
+      if (aabb(shrink(p, 4), splashBox(sh.tx))) loseLife(false);
     }
     s.shots = s.shots.filter((sh) => !sh.dead && sh.x + sh.w > -20);
+  }
+
+  function updateCapsules() {
+    if (s.power > 0) s.power--;
+    const p = pipBox();
+    for (const c of s.capsules) {
+      c.x -= 3;
+      if (!c.taken && aabb(p, c)) { c.taken = true; s.power = POWER_FRAMES; sfx.power(); sparkle(c.x, c.y, '#ffb347'); }
+    }
+    s.capsules = s.capsules.filter((c) => !c.taken && c.x + c.w > -30);
   }
 
   function updateFight() {
@@ -528,10 +556,15 @@ export function createGame(ctx, input, { onGameOver }) {
         s.fight = 'fight';
         s.apple = createApple(s.rng, levelSpec(s.fightLevel).apple);
         if (s.apple.cfg.shoots) s.apple.atk = createAttacks(s.rng, s.apple.cfg);
+        s.boostCd = s.apple.cfg.boosters ? randInt(s.rng, BOOST_EVERY[0], BOOST_EVERY[1]) : Infinity;
         s.banner = null;
       }
     } else if (s.fight === 'fight') {
       const a = s.apple;
+      if (a.state === 'fight' && --s.boostCd <= 0) {
+        s.capsules.push(createCapsule());
+        s.boostCd = randInt(s.rng, BOOST_EVERY[0], BOOST_EVERY[1]);
+      }
       if (a.atk && a.state === 'fight') for (const kind of attackStep(a.atk, a.cfg, s.rng)) throwShot(kind);
       const ev = appleUpdate(a, s.pip.x);
       if (ev.includes('reached')) {
@@ -555,6 +588,7 @@ export function createGame(ctx, input, { onGameOver }) {
         s.apple = null;
         s.bullets = [];
         s.shots = [];
+        s.capsules = []; s.boostCd = Infinity;
         w.spawnHazards = true;
         s.nextFightAt = fightAtM(s.rng, s.fightLevel + 1);
       }
@@ -659,7 +693,11 @@ export function createGame(ctx, input, { onGameOver }) {
     }
     for (const n of s.notes) art.drawBanknote(ctx, n.x - sx, n.y, s.clock);
     for (const b of s.bullets) art.drawBullet(ctx, b);
-    for (const sh of s.shots) if (sh.kind === 'blob') art.drawBlob(ctx, sh, s.clock);
+    for (const sh of s.shots) {
+      if (sh.kind === 'blob') art.drawBlob(ctx, sh, s.clock);
+      else { art.drawShadow(ctx, sh.tx); art.drawBottle(ctx, sh.x, sh.y); }
+    }
+    for (const c of s.capsules) art.drawCapsule(ctx, c, s.clock);
     if (s.apple) {
       art.drawApple(ctx, appleBox(s.apple, s.pip.x), {
         facing: s.apple.state === 'flee' ? 'right' : 'left',
@@ -670,7 +708,7 @@ export function createGame(ctx, input, { onGameOver }) {
         armour: s.apple.maxArmour ? s.apple.armour / s.apple.maxArmour : 0,
       });
     }
-    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0 });
+    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, glow: s.power > 0 });
     if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
@@ -680,7 +718,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
     if (isFighting() && s.apple.state === 'fight') {
       const a = s.apple;
-      art.drawAppleLife(ctx, a.life / a.maxLife, { armour: a.maxArmour ? a.armour / a.maxArmour : null });
+      art.drawAppleLife(ctx, a.life / a.maxLife, { armour: a.maxArmour ? a.armour / a.maxArmour : null, power: s.power / POWER_FRAMES });
     }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
     if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);

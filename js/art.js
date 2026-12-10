@@ -107,7 +107,7 @@ function label(ctx, text, x, y, align = 'left', size = 22, color = '#ffffff') {
 }
 
 // ---------- characters ----------
-export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainbow = false } = {}) {
+export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainbow = false, glow = false } = {}) {
   if (flashing && Math.floor(t / 4) % 2 === 0) return;
   if (rainbow) {
     ctx.save();
@@ -138,6 +138,7 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainb
     ctx.stroke();
   }
   if (pose === 'gun') {
+    if (glow) { ctx.fillStyle = 'rgba(255,150,40,0.5)'; rr(ctx, front - 10, box.y + 18, 40, 22, 8); ctx.fill(); }
     ctx.fillStyle = '#4b5563'; ctx.fillRect(front - 6, box.y + 24, 24, 10);
     ctx.fillStyle = '#9ca3af'; ctx.fillRect(front + 18, box.y + 26, 8, 5);
     ctx.fillStyle = '#14a3a8'; ctx.fillRect(front - 2, box.y + 26, 10, 3);
@@ -410,6 +411,12 @@ export function drawBanknote(ctx, x, y, t) {
 }
 
 export function drawBullet(ctx, b) {
+  if (b.power) { // flaming orange power shot
+    ctx.fillStyle = 'rgba(255, 120, 30, 0.45)'; rr(ctx, b.x - 8, b.y - 5, b.w + 14, b.h + 10, 8); ctx.fill();
+    ctx.fillStyle = '#ff7a1a'; rr(ctx, b.x, b.y, b.w, b.h, 4); ctx.fill();
+    ctx.fillStyle = '#fff1a8'; rr(ctx, b.x + b.w * 0.5, b.y + 2, b.w * 0.4, b.h - 4, 2); ctx.fill();
+    return;
+  }
   ctx.fillStyle = 'rgba(255, 210, 63, 0.35)'; rr(ctx, b.x - 4, b.y - 3, b.w + 8, b.h + 6, 5); ctx.fill();
   ctx.fillStyle = '#ffd23f'; rr(ctx, b.x, b.y, b.w, b.h, 2); ctx.fill();
 }
@@ -430,6 +437,19 @@ export function drawShield(ctx, b, t) {
   ctx.globalAlpha = 0.9;
   ctx.strokeStyle = '#e6f6ff'; ctx.lineWidth = 3; ctx.stroke();
   ctx.restore();
+}
+
+export function drawShadow(ctx, x) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(x, GROUND_Y - 2, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+export function drawCapsule(ctx, b, t) {
+  const y = b.y + Math.sin(t * 0.12) * 4;
+  ctx.fillStyle = 'rgba(255,180,60,0.4)'; ctx.beginPath(); ctx.arc(b.x + b.w / 2, y + b.h / 2, b.w * 0.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb347'; rr(ctx, b.x, y, b.w, b.h, 8); ctx.fill();
+  ctx.font = 'bold 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#5a2d00'; ctx.fillText('\u26A1', b.x + b.w / 2, y + b.h / 2 + 1);
 }
 
 export function drawParticles(ctx, list) {

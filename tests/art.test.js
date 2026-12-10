@@ -28,6 +28,10 @@ test('art: every sprite paints pixels where it is drawn', () => {
     ['apple fleeing', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'right', t: 3 })],
     ['poison blob', (c) => art.drawBlob(c, { x: 100, y: 100, w: 18, h: 14 }, 0)],
     ['armoured apple', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, armour: 1 })],
+    ['booster capsule', (c) => art.drawCapsule(c, { x: 100, y: 100, w: 26, h: 26 }, 0)],
+    ['power bullet', (c) => art.drawBullet(c, { x: 100, y: 110, w: 18, h: 9, power: true })],
+    ['pip glowing gun', (c) => art.drawPip(c, pip, { pose: 'gun', t: 0, glow: true })],
+    ['lobbed bottle', (c) => art.drawBottle(c, 100, 100)],
     ['shield bubble', (c) => art.drawShield(c, { x: 100, y: 100, w: 66, h: 76 }, 0)],
     ['apple aiming', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, glow: true })],
     ['apple on carpet', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 5, raised: true, carpet: true })],
@@ -101,4 +105,10 @@ test('art: the armour bar covers the life bar in steel and shrinks as plates com
   const steel = (ctx, x) => { const d = ctx.getImageData(x, 47, 1, 1).data; return d[3] > 200 && Math.abs(d[0] - d[1]) < 25 && Math.abs(d[1] - d[2]) < 25 && d[0] > 100; };
   assert(steel(full, 600), 'steel all the way at full armour');
   assert(!steel(half, 600) && steel(half, 400), 'half armour: steel only on the left');
+});
+
+test('art: a lobbed bottle casts a shadow on the ground', () => {
+  const c = canvas();
+  art.drawShadow(c, 115);
+  assert(painted(c, 85, 440, 60, 30), 'shadow drew nothing');
 });
