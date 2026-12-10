@@ -43,7 +43,7 @@ export const APPLE_TUNE = [
   { creep: 2.31, lifeBonus: 1, armour: 6 }, { creep: 2.31, lifeBonus: 1, armour: 0 },
   { creep: 2.31, lifeBonus: 1, armour: 6 }, { creep: 2.31, lifeBonus: 1, armour: 0 },
   { creep: 2.31, lifeBonus: 0, armour: 4 }, { creep: 2.31, lifeBonus: 0, armour: 4 },
-  { creep: 2.31, lifeBonus: 0, armour: 3 }, { creep: 2.42, lifeBonus: 0, armour: 3 },
+  { creep: 2.31, lifeBonus: 0, armour: 3 }, { creep: 2.36, lifeBonus: 0, armour: 3 },
 ];
 
 // The course's difficulty, one row per level (index 0 = level 1), spec §3.1. The columns sit on

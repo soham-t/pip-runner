@@ -2,7 +2,7 @@ import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import {
   createWorld, generateUntil, hazardSpacing, maxGapWidth, FULL_JUMP, segmentGap,
-  clearHazardsBeyond, supportsAt, gapAt, prune, PUNCHABLE,
+  clearHazardsBeyond, supportsAt, gapAt, prune, PUNCHABLE, chainReact, chainNextX, CHAIN_PIT, inGate, widthSpeedAt,
 } from '../js/world.js';
 import { GROUND_Y, PLATFORM_Y, PIP_H, PIP_W, WALL_H, GRUMBLE_H, PX_PER_M } from '../js/constants.js';
 import { levelSpec, levelAtX } from '../js/levels.js';
@@ -123,4 +123,86 @@ test('world: in leveled worlds every hazard gets its level\'s room: speed × (ai
 test('world: segmentGap is a full jump plus the reaction frames', () => {
   eq(segmentGap(5, 40), 5 * (FULL_JUMP.airFrames + 40));
   eq(segmentGap(9.7, 12), 9.7 * (FULL_JUMP.airFrames + 12));
+});
+
+const pieceType = (o) => o.type ?? 'pit';
+
+function chainsOf(w) {
+  const by = new Map();
+  for (const o of [...w.obstacles, ...w.gaps]) {
+    if (o.chain === undefined) continue;
+    if (!by.has(o.chain)) by.set(o.chain, []);
+    by.get(o.chain).push(o);
+  }
+  return [...by.values()].map((c) => c.sort((a, b) => a.x - b.x));
+}
+
+test('world: chains start at level 4 and obey spec §3.2 at every level', () => {
+  let chains = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = createWorld(mulberry32(seed), { leveled: true });
+    generateUntil(w, 20 * 500 * PX_PER_M);
+    for (const c of chainsOf(w)) {
+      chains++;
+      const L = levelSpec(levelAtX(c[0].x));
+      const tag = `seed ${seed} level ${L.n} chain at ${Math.round(c[0].x)}`;
+      assert(L.n >= 4, `${tag}: chain before level 4`);
+      assert(c.length >= 2 && c.length <= L.course.chainMax, `${tag}: ${c.length} pieces`);
+      const cr = chainReact(L.course.react);
+      for (let i = 0; i < c.length; i++) {
+        const q = c[i];
+        assert(!inGate(q.x, 0) && !inGate(q.x + q.w, 0), `${tag}: piece in a gate`);
+        if (pieceType(q) === 'pit') assert(q.w <= CHAIN_PIT * maxGapWidth(widthSpeedAt(q.x)) + 1e-6, `${tag}: pit ${q.w.toFixed(1)} px too wide`);
+        if (i === 0) continue;
+        assert(pieceType(q) !== 'barrel', `${tag}: a barrel after another piece`);
+        const p = c[i - 1];
+        const prev = { type: pieceType(p), x: p.x, w: p.w };
+        assert(q.x >= chainNextX(prev, pieceType(q), q.w, L.speed, cr) - 1e-6, `${tag}: piece ${i} (${pieceType(q)}) too close after ${prev.type}`);
+        if (prev.type === 'pit' && pieceType(q) === 'pit') {
+          assert(q.x - (p.x + p.w) >= PIP_W + L.speed * cr - 1e-6, `${tag}: island too short`);
+        }
+      }
+    }
+  }
+  assert(chains > 100, `only ${chains} chains in 12 runs`);
+});
+
+test('world: chainNextX leaves landing-plus-reaction room, and punch room before walls', () => {
+  const s = 8; const cr = 10; const air = s * FULL_JUMP.airFrames;
+  const pit = { type: 'pit', x: 1000, w: 100 };
+  const landing = 1000 + 50 + air / 2;
+  const nx = chainNextX(pit, 'spikes', 60, s, cr);
+  eq(nx + 30 - air / 2, landing + s * cr, 'spikes take-off is exactly landing + reaction');
+  eq(chainNextX(pit, 'wall', 64, s, cr), landing + s * (cr + 15) + PIP_W / 2);
+  const wall = { type: 'wall', x: 1000, w: 64 };
+  eq(chainNextX(wall, 'grumble', 56, s, cr), 1000 + 64 + PIP_W / 2 + s * (cr + 15) + PIP_W / 2);
+  eq([chainReact(40), chainReact(18), chainReact(12)], [30, 8, 8]);
+});
+
+test('world: a chain never runs into the next level gate', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = createWorld(mulberry32(seed), { leveled: true });
+    generateUntil(w, 20 * 500 * PX_PER_M);
+    for (const c of chainsOf(w)) {
+      const last = c[c.length - 1];
+      const L = levelAtX(c[0].x);
+      assert(levelAtX(last.x + last.w) === L && !inGate(last.x + last.w, 0), `seed ${seed}: chain at ${Math.round(c[0].x)} reaches the gate`);
+    }
+  }
+});
+
+test('world: barrels only ever lead a chain', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = createWorld(mulberry32(seed), { leveled: true });
+    generateUntil(w, 20 * 500 * PX_PER_M);
+    for (const c of chainsOf(w)) c.slice(1).forEach((q) => assert(q.type !== 'barrel', `seed ${seed}: barrel inside a chain`));
+  }
+});
+
+test('world: clearHazardsBeyond drops chain pits past the arena but keeps plain pits', () => {
+  const w = createWorld(mulberry32(1), { leveled: true });
+  w.gaps.push({ x: 5000, w: 100, kind: 'pit', chain: 1 }, { x: 8000, w: 100, kind: 'pit' });
+  clearHazardsBeyond(w, 4000);
+  assert(!w.gaps.some((g) => g.chain === 1), 'chain pit past the arena survived');
+  assert(w.gaps.some((g) => g.x === 8000 && g.chain === undefined), 'plain pit past the arena was removed');
 });

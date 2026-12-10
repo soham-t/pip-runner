@@ -1,6 +1,6 @@
 import {
   GROUND_Y, PLATFORM_Y, PLATFORM_H, COIN_R, PIP_W, PIP_H, WALL_W, WALL_H, GRUMBLE_W, GRUMBLE_H,
-  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M,
+  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M, PUNCH_ACTIVE_MS, FRAME_MS,
 } from './constants.js';
 import { jumpProfile } from './physics.js';
 import { randRange, randInt } from './rng.js';
@@ -31,6 +31,26 @@ export function segmentGap(speed, react) {
   return speed * (FULL_JUMP.airFrames + react);
 }
 
+// Hazard chains (spec §3.2): 2 to chainMax hazards back to back, each with just enough room.
+export const CHAIN_PIT = 0.85; // chain pits are at most this share of a max jump
+export const PUNCH_FRAMES = Math.round(PUNCH_ACTIVE_MS / FRAME_MS); // 15
+export const chainReact = (react) => Math.max(8, react - 10);
+const isJump = (type) => type === 'pit' || type === 'spikes' || type === 'barrel';
+
+// Pip's centre (world x) where a full jump centred on [x, x + w] leaves the ground and lands.
+export const jumpTakeoff = (x, w, speed) => x + w / 2 - (speed * FULL_JUMP.airFrames) / 2;
+export const jumpLanding = (x, w, speed) => x + w / 2 + (speed * FULL_JUMP.airFrames) / 2;
+
+// The first x where the next chain piece (type, width w) may start after `prev` ({ type, x, w }).
+// After a jump hazard Pip is free at the landing point; after a punch hazard, once past its far
+// face. A jump hazard then needs `cr` frames of ground before its centred take-off; a punch hazard
+// needs `cr` frames plus the punch's active frames before Pip's front reaches it.
+export function chainNextX(prev, type, w, speed, cr) {
+  const free = isJump(prev.type) ? jumpLanding(prev.x, prev.w, speed) : prev.x + prev.w + PIP_W / 2;
+  if (isJump(type)) return free + speed * cr - jumpTakeoff(0, w, speed);
+  return free + speed * (cr + PUNCH_FRAMES) + PIP_W / 2;
+}
+
 // Fight arenas keep today's pacing, so the course tuning never moves fight balance (plan ruling R3).
 const arenaSpacing = (n) => +Math.max(1, 1.6 - 0.04 * (n - 1)).toFixed(2);
 
@@ -42,7 +62,7 @@ const MIN_ROOM = 600; // no segment starts unless this much room is left before 
 
 export function createWorld(rng, { leveled = false } = {}) {
   return {
-    rng, leveled, clock: 0, nextX: 700,
+    rng, leveled, clock: 0, chainId: 0, nextX: 700,
     gaps: [], steps: [], obstacles: [], coins: [], platforms: [], items: [], doors: [],
     spawnHazards: true,
     calm: false, // set once the boss is beaten: only flat ground and coins from then on
@@ -105,6 +125,7 @@ function addSegment(world, g) {
     if (world.rng() < 0.55) addCoinRun(world); else addPlatform(world, g);
     return;
   }
+  if (c.chain > 0 && world.rng() < c.chain && addChain(world, g)) return;
   addHazard(world, g, pickHazard(world.rng, c));
 }
 
@@ -198,36 +219,77 @@ function addPool(world, g) {
   return true;
 }
 
+// Coin arc that traces a full jump centred on a pit.
+function pitCoins(world, x0, w, speed) {
+  const takeoff = jumpTakeoff(x0, w, speed);
+  for (let f = 4; f < FULL_JUMP.airFrames; f += 6) {
+    world.coins.push({ x: takeoff + speed * f, y: GROUND_Y - FULL_JUMP.path[f - 1] - PIP_H / 2, taken: false });
+  }
+}
+
 function addGap(world, g, share = 1) {
   const x0 = world.nextX;
   const w = Math.max(60, Math.min(g.widthSpeed * randRange(world.rng, 14, 24), share * maxGapWidth(g.widthSpeed)));
   world.gaps.push({ x: x0, w, kind: 'pit' });
-  // Coin arc that traces a full jump centred on the gap.
-  const air = g.widthSpeed * FULL_JUMP.airFrames;
-  const takeoff = x0 + w / 2 - air / 2;
-  for (let f = 4; f < FULL_JUMP.airFrames; f += 6) {
-    world.coins.push({ x: takeoff + g.widthSpeed * f, y: GROUND_Y - FULL_JUMP.path[f - 1] - PIP_H / 2, taken: false });
-  }
+  pitCoins(world, x0, w, g.widthSpeed);
   after(world, x0 + w, g);
+}
+
+function makeObstacle(type, x, g) {
+  const [w, h] = SIZES[type];
+  const o = { type, x, y: GROUND_Y - h, w, h, alive: true, hitPip: false, punchable: PUNCHABLE.has(type) };
+  if (type === 'barrel') Object.assign(o, { vx: -BARREL_ROLL, rot: 0, active: false, skin: g.lv ? g.lv.barrelSkin : 'barrel' });
+  return o;
 }
 
 function addObstacle(world, g, type) {
   const pad = type === 'barrel' ? BARREL_PAD : 0;
-  const [w, h] = SIZES[type];
-  const x = world.nextX + pad;
-  const o = { type, x, y: GROUND_Y - h, w, h, alive: true, hitPip: false, punchable: PUNCHABLE.has(type) };
-  if (type === 'barrel') Object.assign(o, { vx: -BARREL_ROLL, rot: 0, active: false, skin: g.lv ? g.lv.barrelSkin : 'barrel' });
+  const o = makeObstacle(type, world.nextX + pad, g);
   world.obstacles.push(o);
-  after(world, x + w + pad, g);
+  after(world, o.x + o.w + pad, g);
+}
+
+// Lays a chain at world.nextX. Returns false (laying nothing) if it would not fit before the gate.
+function addChain(world, g) {
+  const c = g.lv.course;
+  const cr = chainReact(c.react);
+  const count = randInt(world.rng, 2, c.chainMax);
+  const pieces = [];
+  for (let i = 0; i < count; i++) {
+    const type = pickHazard(world.rng, c, i > 0);
+    const w = type === 'pit'
+      ? Math.max(60, Math.min(g.widthSpeed * randRange(world.rng, 14, 24), CHAIN_PIT * maxGapWidth(g.widthSpeed)))
+      : SIZES[type][0];
+    let x;
+    if (i === 0) x = world.nextX + (type === 'barrel' ? BARREL_PAD : 0);
+    else {
+      const prev = pieces[i - 1];
+      x = chainNextX(prev, type, w, g.speed, cr);
+      if (prev.type === 'pit' && type === 'pit') x = Math.max(x, prev.x + prev.w + PIP_W + g.speed * cr);
+      x += world.rng() * g.speed * 6;
+    }
+    pieces.push({ type, x, w });
+  }
+  const last = pieces[pieces.length - 1];
+  if (last.x + last.w - world.nextX > g.room) return false;
+  const id = ++world.chainId;
+  for (const q of pieces) {
+    if (q.type === 'pit') {
+      world.gaps.push({ x: q.x, w: q.w, kind: 'pit', chain: id });
+      pitCoins(world, q.x, q.w, g.widthSpeed);
+    } else world.obstacles.push({ ...makeObstacle(q.type, q.x, g), chain: id });
+  }
+  after(world, last.x + last.w, g);
+  return true;
 }
 
 // Makes room for a fight arena: everything dangerous that starts at or past x goes. Plain pits stay
-// (they are fair), and a pool Pip has already reached keeps all its floats.
+// (they are fair); chain pits and pools go, and a pool Pip has already reached keeps all its floats.
 export function clearHazardsBeyond(world, x) {
   const liquid = (g) => g.kind === 'water' || g.kind === 'lava';
   world.obstacles = world.obstacles.filter((o) => o.x < x);
   world.steps = world.steps.filter((q) => q.x < x);
-  world.gaps = world.gaps.filter((g) => !(liquid(g) && g.x >= x));
+  world.gaps = world.gaps.filter((g) => !((liquid(g) || g.chain !== undefined) && g.x >= x));
   world.platforms = world.platforms.filter((p) => !p.pool || world.gaps.includes(p.pool));
   world.items = world.items.filter((it) => it.x < x);
   world.doors = world.doors.filter((d) => d.x < x);

@@ -62,7 +62,7 @@ test('apple: level 1 needs 25-35 hits; later levels add their tuned bonus', () =
 test('apple: his creep speed comes from the level', () => {
   const a = createApple(mulberry32(1), levelSpec(20).apple);
   eq(a.creep, levelSpec(20).apple.creep);
-  assert(creepSpeed(0, a.creep) > creepSpeed(0), 'faster than level 1');
+  assert(creepSpeed(0, a.creep) > creepSpeed(0, levelSpec(1).apple.creep), 'faster than level 1');
 });
 
 test('apple: each hit drains one life; an empty bar makes him flee straight away', () => {
