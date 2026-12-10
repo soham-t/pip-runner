@@ -151,8 +151,10 @@ export function createGame(ctx, input, { onGameOver }) {
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     if (p.y > C.H) {
       liquidFx(gapAt(w, left + p.w / 2));
-      loseLife(true);
-      if (s.phase !== 'run') return;
+      if (!w.calm) { // once the boss is beaten a fall costs nothing
+        loseLife(true);
+        if (s.phase !== 'run') return;
+      }
       respawn();
     }
     if (s.invuln > 0) s.invuln--;
@@ -225,7 +227,23 @@ export function createGame(ctx, input, { onGameOver }) {
     a.atk = createAttacks(s.rng, cfg);
   }
 
+  // The boss is beaten, so nothing may cost Pip the win: hazards that start ahead of his feet go,
+  // no new ones are laid, and a fall into a pit he is already over respawns him for free.
+  function calmCourse() {
+    const w = s.world;
+    const feet = s.scrollX + s.pip.x;
+    w.calm = true;
+    w.gaps = w.gaps.filter((g) => g.x <= feet);
+    w.steps = []; w.obstacles = [];
+    w.platforms = w.platforms.filter((p) => !p.pool || w.gaps.includes(p.pool));
+  }
+
   function victory() {
+    respawn(); // back at his usual spot, past any pit he was over...
+    const p = s.pip;
+    p.y = C.GROUND_Y - p.h; // ...standing on the ground with the briefcase
+    p.vy = 0;
+    p.onGround = true;
     s.points += C.POINTS.boss;
     s.champion = true;
     s.phase = 'victory';
@@ -634,7 +652,7 @@ export function createGame(ctx, input, { onGameOver }) {
       }
       if (ev.includes('down')) { // the boss loses a phase: a breather and a booster, or the crash
         s.shots = [];
-        a.atk.queue = []; a.atk.aiming = false;
+        if (a.atk) { a.atk.queue = []; a.atk.aiming = false; }
         if (s.boss.phase < 3) {
           a.state = 'breather';
           a.breatherT = BREATHER;
@@ -644,6 +662,7 @@ export function createGame(ctx, input, { onGameOver }) {
         } else {
           a.state = 'crash';
           a.crashT = CRASH;
+          calmCourse();
           sfx.crash();
         }
       }

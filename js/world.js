@@ -37,6 +37,7 @@ export function createWorld(rng, { leveled = false } = {}) {
     rng, leveled, clock: 0, nextX: 700,
     gaps: [], steps: [], obstacles: [], coins: [], platforms: [], items: [], doors: [],
     spawnHazards: true,
+    calm: false, // set once the boss is beaten: only flat ground and coins from then on
     nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
     nextDoorX: leveled ? levelStartX(2) + randInt(rng, 150, 300) * PX_PER_M : Infinity,
   };
@@ -69,6 +70,7 @@ export function generateUntil(world, untilX, speed) {
 }
 
 function addSegment(world, g) {
+  if (world.calm) { addCoinRun(world); return; }
   const roll = world.rng();
   if (!world.spawnHazards) {
     if (roll < 0.35) addGap(world, g, ARENA_GAP);

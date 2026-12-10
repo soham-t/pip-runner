@@ -2,7 +2,7 @@ import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import { BOSS_PHASES, bossCfg } from '../js/levels.js';
 import { planAttack } from '../js/fight.js';
-import { APPLE_START_GAP, POINTS } from '../js/constants.js';
+import { APPLE_START_GAP, POINTS, GROUND_Y } from '../js/constants.js';
 import { headless, step, bossFight, fightAt, clearCourse } from './headless.js';
 
 test('boss: three phases: 40 / 40 / 50 life, armour in phase 2', () => {
@@ -89,4 +89,59 @@ test('boss: after the level-20 fight no level-21 fight is booked; the next fight
   step(r, 20);
   assert(st.boss && st.boss.phase === 1, 'the boss comes at 20 km');
   eq([st.fightLevel, st.level], [20, 20]);
+});
+
+// Drains phases 1 and 2, then plants a pit (dx from Pip's left foot) and empties phase 3 on the last
+// life with no invulnerability refresh. Returns the points just before the crash started.
+function crashOnLastLife(r, dx) {
+  const a = bossFight(r);
+  const st = r.st;
+  a.life = 0; step(r, 182);
+  a.armour = 0; a.life = 0; step(r, 182);
+  eq([st.boss.phase, a.state], [3, 'fight']);
+  st.world.gaps = []; st.world.platforms = [];
+  const left = st.scrollX + st.pip.x;
+  st.world.gaps.push({ x: left + dx, w: 150, kind: 'pit' });
+  st.lives = 1; st.invuln = 0;
+  const points = st.points;
+  a.life = 0;
+  r.game.update();
+  eq(a.state, 'crash');
+  return points;
+}
+
+function playOut(r) {
+  let onGround = null;
+  for (let i = 0; i < 400 && !r.over(); i++) {
+    r.game.update();
+    if (r.game.phase === 'victory' && onGround === null) onGround = r.st.pip.onGround && r.st.pip.y + r.st.pip.h === GROUND_Y;
+  }
+  return onGround;
+}
+
+for (const [where, dx] of [['just ahead of Pip', 40], ['right under Pip', -10]]) {
+  test(`boss: a pit ${where} when the carpet crashes cannot take the win (last life): victory, champion, +5000, Pip standing`, () => {
+    const r = headless();
+    const points = crashOnLastLife(r, dx);
+    const settled = playOut(r);
+    const o = r.over();
+    assert(o, 'the run ended');
+    eq([o.cause, o.stats.champion], ['victory', true]);
+    assert(o.stats.points >= points + POINTS.boss, 'boss bonus added');
+    eq(settled, true, 'Pip stands on the ground in the victory frame');
+  });
+}
+
+test('boss: no pits are laid once the carpet is crashing, and Pip mid-jump lands for the victory', () => {
+  const r = headless();
+  crashOnLastLife(r, 400);
+  const st = r.st;
+  const ahead = () => st.world.gaps.filter((g) => g.x > st.scrollX + st.pip.x);
+  eq(ahead().length, 0, 'gaps ahead removed at the crash');
+  st.lives = 99;
+  while (st.apple.crashT > 1) { r.game.update(); eq(ahead().length, 0, 'no new gaps during the crash'); }
+  st.pip.y -= 100; st.pip.vy = -6; st.pip.onGround = false; // jumping as the carpet hits the ground
+  r.game.update();
+  eq(r.game.phase, 'victory');
+  eq([st.pip.onGround, st.pip.y + st.pip.h, st.pip.vy], [true, GROUND_Y, 0]);
 });
