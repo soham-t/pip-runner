@@ -47,10 +47,12 @@ export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 //   upgrades start to matter. A 50-life fight ends before the second capsule (tier 2) reaches Pip,
 //   so a player who never upgrades could still win. The cap therefore rises to 100 at level 8, and
 //   lifeBonus 50-70 makes fights long enough that skipping capsules loses. Moves-and-flyers retune:
-//   levels 3-7 gain 1-2 life each for the half-firer (it lost only 3 of 5 there); levels 13, 15 and
+//   levels 3-7 gain 2 life each for the half-firer (it lost only 3 of 5 there); levels 13, 15 and
 //   17-20 gain life for the no-upgrade robot (it lost only 1-2 of 5 at 15 and 17-19, 3 at 13 and 20).
 // armour: plates that soak hits at half pushback before life, only at the levels spec §5.2 names.
-// atk: frames between attacks; blob: blob speed; burst: blobs per burst; bottles2: chance a bottle
+// atk: frames between attacks (never slower than the level before from level 6). Level 18 was
+//   sped from [81, 115] to [77, 110] in the moves-and-flyers retune: both weaker robots lost only 5 of
+//   10 there on spare seeds 6-15. blob: blob speed; burst: blobs per burst; bottles2: chance a bottle
 // attack throws two (spec §4.2); rocket: chance an attack is a rocket (spec §4.3), from level 6.
 export const APPLE_TUNE = [
   { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
@@ -70,7 +72,7 @@ export const APPLE_TUNE = [
   { creep: 2.55, lifeBonus: 65, lifeCap: 100, armour: 6, atk: [97, 137], blob: 8, burst: 2, bottles2: 0, rocket: 0.28 },
   { creep: 2.55, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [91, 129], blob: 8.2, burst: 2, bottles2: 0, rocket: 0.29 },
   { creep: 2.55, lifeBonus: 65, lifeCap: 100, armour: 4, atk: [86, 122], blob: 8.4, burst: 3, bottles2: 0, rocket: 0.31 },
-  { creep: 2.6, lifeBonus: 70, lifeCap: 100, armour: 4, atk: [81, 115], blob: 8.6, burst: 3, bottles2: 0.3, rocket: 0.32 },
+  { creep: 2.6, lifeBonus: 70, lifeCap: 100, armour: 4, atk: [77, 110], blob: 8.6, burst: 3, bottles2: 0.3, rocket: 0.32 },
   { creep: 2.65, lifeBonus: 65, lifeCap: 100, armour: 3, atk: [75, 107], blob: 8.8, burst: 3, bottles2: 0.3, rocket: 0.34 },
   { creep: 2.65, lifeBonus: 70, lifeCap: 100, armour: 3, atk: [70, 100], blob: 9, burst: 3, bottles2: 0.3, rocket: 0.35 },
 ];
