@@ -1,6 +1,6 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
-import { W, H, GROUND_Y, PX_PER_M } from '../js/constants.js';
+import { W, H, GROUND_Y, PX_PER_M, PIP_X } from '../js/constants.js';
 import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports } from '../js/bonus.js';
 import { createWorld, generateUntil, maxGapWidth, clearRange } from '../js/world.js';
 import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT } from '../js/levels.js';
@@ -144,16 +144,25 @@ test('bonus: a level mark and a due fight crossed during a bonus wait; Pip retur
   const lives = st.lives;
   let crossed = false;
   for (let i = 0; i < BONUS_FRAMES + 2 && st.bonus; i++) {
+    if (st.bonus.t === BONUS_FRAMES - 1) { // hazards right where Pip will come back down
+      const x = st.scrollX + st.pip.x;
+      st.world.gaps.push({ x: x + 40, w: 100, kind: 'pit' });
+      st.world.obstacles.push({ type: 'spikes', x: x + 400, y: GROUND_Y - 20, w: 40, h: 20, alive: true, hitPip: false, punchable: false });
+      st.world.steps.push({ x: x + 600, w: 200, h: 40 });
+      st.world.platforms.push({ x: x + 300, y: 380, w: 100, h: 18 });
+    }
     step(r);
     if (st.scrollX > mark) crossed = true;
     if (st.bonus) { eq(st.level, n, 'level waits during the bonus'); eq(st.fight, 'none', 'fight waits during the bonus'); }
   }
   assert(crossed, 'the bonus really crossed the level mark');
   eq(st.bonus, null);
-  const front = st.scrollX + st.pip.x;
+  // the range endBonus clears: [scrollX - 200, scrollX + W + 200]
+  const lo = st.scrollX - 200; const hi = st.scrollX + W + 200;
   for (const k of ['gaps', 'steps', 'obstacles', 'platforms']) {
-    assert(st.world[k].every((o) => o.x + (o.w ?? 0) <= front || o.x >= mark + GATE_PX / 2), `${k} between Pip and the gate`);
+    assert(st.world[k].every((o) => o.x + (o.w ?? 0) <= lo || o.x >= hi), `${k} left in the cleared return stretch`);
   }
+  assert(mark < st.scrollX + PIP_X, 'the level mark is already behind Pip, so the change happens over cleared ground');
   step(r, 5);
   eq(st.level, n + 1, 'level change after the return');
   eq(st.fight, 'warn', 'fight starts after the return');
