@@ -126,7 +126,8 @@ function onGameOver(run, cause) {
   addRun(session, run);
   lastRun = session.runs[session.runs.length - 1];
   saveSessionToStorage(store, session);
-  $('over-title').textContent = cause === 'apple' ? 'Apple got you!' : 'Game over';
+  const titles = { apple: 'Apple got you!', victory: 'You got the briefcase back!' };
+  $('over-title').textContent = titles[cause] ?? 'Game over';
   $('over-detail').textContent = `${lastRun.player} scored ${lastRun.score} · ${plural(lastRun.coins, 'coin')} · `
     + `${Math.floor(lastRun.distanceM)} m · ${lastRun.punched} punched · ${plural(lastRun.fights, 'Apple fight')} survived`;
   $('new-best').classList.toggle('hidden', !isNewAllTimeBest(savedRuns, session, lastRun));

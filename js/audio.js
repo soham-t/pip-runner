@@ -64,5 +64,7 @@ export const sfx = {
   note: () => tone(1568, 0.08, 'triangle', 0.05),
   warn: () => { tone(523, 0.15, 'square', 0.05); tone(392, 0.25, 'square', 0.05, null, 0.18); },
   laugh: () => [0, 0.12, 0.24, 0.36].forEach((d, i) => tone(300 - i * 30, 0.1, 'sawtooth', 0.05, null, d)),
+  crash: () => { noise(0.6, 0.2); tone(220, 0.6, 'sawtooth', 0.06, 40); },
+  victory: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.16, 'square', 0.05, null, i * 0.14)),
   over: () => [523, 392, 330, 262].forEach((f, i) => tone(f, 0.18, 'triangle', 0.07, null, i * 0.18)),
 };

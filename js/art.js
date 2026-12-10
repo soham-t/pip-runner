@@ -146,12 +146,16 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainb
   }
 }
 
-export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false, glow = false, armour = 0 } = {}) {
+export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false, glow = false, armour = 0, war = false, tilt = 0 } = {}) {
+  ctx.save();
+  if (tilt) { // the crashing boss tips over around the bottom-centre of his box
+    ctx.translate(box.x + box.w / 2, box.y + box.h); ctx.rotate(tilt); ctx.translate(-(box.x + box.w / 2), -(box.y + box.h));
+  }
   if (glow) { ctx.save(); ctx.globalAlpha = 0.45; ctx.fillStyle = '#ff2a2a'; rr(ctx, box.x - 10, box.y - 8, box.w + 20, box.h + 12, 16); ctx.fill(); ctx.restore(); }
   const flip = facing === 'right';
   const img = sprite('apple', APPLE_ROWS, APPLE_PAL);
   const bob = carpet ? 0 : Math.floor(t / 6) % 2; // no running bounce while riding the carpet
-  if (carpet) drawCarpet(ctx, box.x - 18, box.y + box.h - 2, box.w + 36, t);
+  if (carpet) drawCarpet(ctx, box.x - 18, box.y + box.h - 2, box.w + 36, t, war);
   const x = box.x - 2;
   const y = box.y - bob;
   blit(ctx, img, x, y, flip);
@@ -166,6 +170,7 @@ export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, br
   else if (slap) drawSlapHand(ctx, flip ? x + img.width - 4 : x + 4, y + 30, flip ? 1 : -1);
   else if (bottle) drawBottle(ctx, front, y + (raised ? 22 : 44));
   if (briefcase) drawBriefcase(ctx, back, y + 52);
+  ctx.restore();
 }
 
 // Hand drawn back high above the shoulder, ready to swing. (x, y) is the shoulder.
@@ -232,7 +237,8 @@ export function drawBurst(ctx, x, y, text) {
 }
 
 // Flying carpet: a rippling purple rug with gold trim and tassels. (x, y) is its top-left edge.
-export function drawCarpet(ctx, x, y, w, t) {
+// The boss's war-carpet adds a steel rim and studs.
+export function drawCarpet(ctx, x, y, w, t, war = false) {
   const h = 10;
   const wave = (i) => Math.sin(t * 0.15 + i * 0.6) * 2.5;
   const steps = 8;
@@ -250,6 +256,10 @@ export function drawCarpet(ctx, x, y, w, t) {
   ctx.fillStyle = '#ffd23f';
   for (const [tx, i] of [[x, 0], [x + w, steps]]) {
     for (let k = -1; k <= 1; k++) ctx.fillRect(tx + (tx === x ? -5 : 1), y + 2 + k * 3 + wave(i), 4, 2);
+  }
+  if (war) {
+    ctx.fillStyle = '#7d8592'; ctx.fillRect(x, y - 2, w, 4);
+    for (let k = x + 6; k < x + w - 4; k += 14) ctx.fillRect(k, y + 2, 4, 6);
   }
 }
 
@@ -617,7 +627,7 @@ export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo 
 
 // Apple's life during a fight: starts full and drains from the right with every hit. Armour is a
 // steel bar laid over it that shrinks first; `power` (0..1) shows the power-shot timer.
-export function drawAppleLife(ctx, frac, { armour = null, power = 0 } = {}) {
+export function drawAppleLife(ctx, frac, { armour = null, power = 0, phase = 0 } = {}) {
   const w = 300;
   const x = (W - w) / 2;
   const y = 18;
@@ -634,7 +644,7 @@ export function drawAppleLife(ctx, frac, { armour = null, power = 0 } = {}) {
     for (let rx = x + 12; rx < x + w * Math.min(1, armour) - 6; rx += 24) ctx.fillRect(rx, y + 27, 3, 3);
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; rr(ctx, x, y + 22, w, 14, 7); ctx.stroke();
-  label(ctx, 'APPLE', x + w + 10, y + 19, 'left', 16, '#ff8a8a');
+  label(ctx, phase ? `APPLE ${phase}/3` : 'APPLE', x + w + 10, y + 19, 'left', 16, '#ff8a8a');
   if (power > 0) label(ctx, `\u26A1 ${Math.ceil(power * 6)}s`, x - 10, y + 19, 'right', 16, '#ffb347');
 }
 

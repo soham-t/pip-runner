@@ -9,7 +9,7 @@ import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
-import { levelAt, levelSpec, LEVEL_M, fightAtM } from './levels.js';
+import { levelAt, levelSpec, LEVEL_M, LEVEL_COUNT, fightAtM, bossCfg } from './levels.js';
 import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
@@ -23,6 +23,9 @@ const END_FRAMES = 70;
 const SPEED_EASE = 180;
 const THEME_FADE = 120;
 const POP_FRAMES = 150;
+const BREATHER = 180;
+const CRASH = 120;
+const VICTORY_FRAMES = 180;
 const toFrames = (ms) => Math.round(ms / C.FRAME_MS);
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
 
@@ -43,8 +46,8 @@ export function createGame(ctx, input, { onGameOver }) {
         s.speed = s.speedFrom = s.speedTo = spec.speed;
         s.speedT = SPEED_EASE;
         s.theme = spec.world; s.themeFrom = null;
-        s.fight = 'none'; s.apple = null; s.bullets = [];
-        s.nextFightAt = fightAtM(s.rng, intoM < 450 ? n : n + 1);
+        s.fight = 'none'; s.apple = null; s.bullets = []; s.boss = null;
+        s.nextFightAt = nextFight(intoM < 450 ? n : n + 1);
         const w = s.world;
         for (const k of ['gaps', 'steps', 'obstacles', 'coins', 'platforms', 'items', 'doors']) w[k] = [];
         w.spawnHazards = true;
@@ -63,7 +66,7 @@ export function createGame(ctx, input, { onGameOver }) {
       s.clock++;
       if (s.phase === 'intro') tickIntro();
       else if (s.phase === 'run') tickRun();
-      else if (s.phase === 'dying' || s.phase === 'poisoned') tickEnding();
+      else if (s.phase === 'dying' || s.phase === 'poisoned' || s.phase === 'victory') tickEnding();
     },
     render() { draw(); },
   };
@@ -80,7 +83,7 @@ export function createGame(ctx, input, { onGameOver }) {
       shots: [], capsules: [], power: 0, boostCd: Infinity, shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
-      fight: 'none', fightT: 0, apple: null, fightLevel: 1,
+      fight: 'none', fightT: 0, apple: null, fightLevel: 1, boss: null, champion: false,
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
     };
     st.nextFightAt = fightAtM(rng, 1);
@@ -88,6 +91,8 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   const distanceM = () => s.scrollX / C.PX_PER_M;
+  // Books the fight of level n; there is none after the last level, where the boss takes over.
+  const nextFight = (n) => (n <= LEVEL_COUNT ? fightAtM(s.rng, n) : Infinity);
   const pipBox = () => ({ x: s.pip.x, y: s.pip.y, w: s.pip.w, h: s.pip.h });
   const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, points: s.points, distanceM: s.scrollX / C.PX_PER_M });
 
@@ -166,6 +171,7 @@ export function createGame(ctx, input, { onGameOver }) {
     tickPowers(s.powers);
     comboTick(s.combo);
     if (s.comboPop && ++s.comboPop.t > 60) s.comboPop = null;
+    checkBoss();
     updateFight();
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
   }
@@ -177,9 +183,12 @@ export function createGame(ctx, input, { onGameOver }) {
       s.pip.y += s.pip.vy;
     }
     s.t++;
-    if (s.t >= END_FRAMES) {
+    if (s.t >= (s.phase === 'victory' ? VICTORY_FRAMES : END_FRAMES)) {
+      const cause = s.phase === 'victory' ? 'victory' : s.cause;
       s.phase = 'over';
-      onGameOver({ player: s.player, ...totals(), score: computeScore(totals()), endedAt: new Date().toISOString() }, s.cause);
+      onGameOver({
+        player: s.player, ...totals(), score: computeScore(totals()), level: s.level, champion: s.champion, endedAt: new Date().toISOString(),
+      }, cause);
     }
   }
 
@@ -194,6 +203,37 @@ export function createGame(ctx, input, { onGameOver }) {
   function checkLevel() {
     const target = levelAt(distanceM());
     if (target > s.level && s.fight === 'none' && !s.bonus) levelUp(target);
+  }
+
+  // At the 20 km mark the course becomes the fortress arena for good, and the boss comes.
+  function checkBoss() {
+    if (s.boss || s.fight !== 'none' || distanceM() < LEVEL_COUNT * LEVEL_M) return;
+    s.boss = { phase: 1 };
+    const w = s.world;
+    w.spawnHazards = false;
+    clearHazardsBeyond(w, s.scrollX + C.W);
+    s.fight = 'warn';
+    s.fightT = 0;
+    s.fightLevel = LEVEL_COUNT;
+    s.banner = { text: "⚠ APPLE'S LAST STAND!", until: null };
+    sfx.warn();
+  }
+
+  function startPhase(a, phase) {
+    const cfg = bossCfg(phase);
+    Object.assign(a, { state: 'fight', cfg, life: cfg.life, maxLife: cfg.life, armour: cfg.armour, maxArmour: cfg.armour, elapsed: 0 });
+    a.atk = createAttacks(s.rng, cfg);
+  }
+
+  function victory() {
+    s.points += C.POINTS.boss;
+    s.champion = true;
+    s.phase = 'victory';
+    s.t = 0;
+    s.shots = [];
+    s.banner = { text: 'You got the briefcase back!  +5000', until: null };
+    confetti();
+    sfx.victory();
   }
 
   function levelUp(n) {
@@ -554,7 +594,7 @@ export function createGame(ctx, input, { onGameOver }) {
         || w.gaps.some((g) => (g.kind === 'water' || g.kind === 'lava') && g.x + g.w > pipFront);
       if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
         s.fight = 'fight';
-        s.apple = createApple(s.rng, levelSpec(s.fightLevel).apple);
+        s.apple = createApple(s.rng, s.boss ? bossCfg(s.boss.phase) : levelSpec(s.fightLevel).apple);
         if (s.apple.cfg.shoots) s.apple.atk = createAttacks(s.rng, s.apple.cfg);
         s.boostCd = s.apple.cfg.boosters ? randInt(s.rng, BOOST_EVERY[0], BOOST_EVERY[1]) : Infinity;
         s.banner = null;
@@ -590,8 +630,25 @@ export function createGame(ctx, input, { onGameOver }) {
         s.shots = [];
         s.capsules = []; s.boostCd = Infinity;
         w.spawnHazards = true;
-        s.nextFightAt = fightAtM(s.rng, s.fightLevel + 1);
+        s.nextFightAt = nextFight(s.fightLevel + 1);
       }
+      if (ev.includes('down')) { // the boss loses a phase: a breather and a booster, or the crash
+        s.shots = [];
+        a.atk.queue = []; a.atk.aiming = false;
+        if (s.boss.phase < 3) {
+          a.state = 'breather';
+          a.breatherT = BREATHER;
+          s.capsules.push(createCapsule());
+          s.banner = { text: `Phase ${s.boss.phase + 1}!`, until: s.clock + 120 };
+          sfx.laugh();
+        } else {
+          a.state = 'crash';
+          a.crashT = CRASH;
+          sfx.crash();
+        }
+      }
+      if (ev.includes('ready')) { s.boss.phase++; startPhase(a, s.boss.phase); }
+      if (ev.includes('crashed')) victory();
     }
   }
 
@@ -706,9 +763,13 @@ export function createGame(ctx, input, { onGameOver }) {
         carpet: true,
         glow: !!(s.apple.atk && s.apple.atk.aiming),
         armour: s.apple.maxArmour ? s.apple.armour / s.apple.maxArmour : 0,
+        war: !!(s.apple.cfg && s.apple.cfg.boss),
+        tilt: s.apple.tilt,
+        briefcase: s.phase !== 'victory', // it fell out in the crash; Pip has it now
       });
     }
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, glow: s.power > 0 });
+    if (s.phase === 'victory') art.drawBriefcase(ctx, s.pip.x + s.pip.w - 4, s.pip.y + 24);
     if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
@@ -718,7 +779,9 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
     if (isFighting() && s.apple.state === 'fight') {
       const a = s.apple;
-      art.drawAppleLife(ctx, a.life / a.maxLife, { armour: a.maxArmour ? a.armour / a.maxArmour : null, power: s.power / POWER_FRAMES });
+      art.drawAppleLife(ctx, a.life / a.maxLife, {
+        armour: a.maxArmour ? a.armour / a.maxArmour : null, power: s.power / POWER_FRAMES, phase: s.boss ? s.boss.phase : 0,
+      });
     }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
     if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);

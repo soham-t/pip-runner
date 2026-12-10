@@ -17,7 +17,7 @@ export function creepSpeed(elapsedFrames, base = APPLE_CREEP_BASE) {
 
 // cfg: the level's Apple settings (levelSpec(n).apple). An empty cfg gives a level-1 Apple.
 export function createApple(rng, cfg = {}) {
-  const life = Math.min(cfg.lifeCap ?? APPLE_LIFE_CAP, randInt(rng, APPLE_LIFE_MIN, APPLE_LIFE_MAX) + Math.round(cfg.lifeBonus ?? 0));
+  const life = cfg.life ?? Math.min(cfg.lifeCap ?? APPLE_LIFE_CAP, randInt(rng, APPLE_LIFE_MIN, APPLE_LIFE_MAX) + Math.round(cfg.lifeBonus ?? 0));
   return {
     state: 'enter',
     gap: APPLE_START_GAP,
@@ -32,6 +32,7 @@ export function createApple(rng, cfg = {}) {
     creep: cfg.creep ?? APPLE_CREEP_BASE,
     cfg,
     atk: null, // attack timer, set by the game when this Apple fires back (Task 8)
+    breatherT: 0, crashT: 0, tilt: 0, // the boss: frames left of a breather / of the crash, carpet tilt
   };
 }
 
@@ -72,9 +73,9 @@ export function appleUpdate(a, pipX = PIP_X) {
     }
     return events; // no creep on the landing frame
   }
-  if (a.state === 'fight' && a.life <= 0) { // life bar empty: off he goes
-    a.state = 'flee';
-    events.push('flee');
+  if (a.state === 'fight' && a.life <= 0) { // life bar empty: off he goes (the boss only drops a phase)
+    a.state = a.cfg && a.cfg.boss ? 'down' : 'flee';
+    events.push(a.state);
     return events;
   }
   if (a.state === 'fight') {
@@ -89,6 +90,15 @@ export function appleUpdate(a, pipX = PIP_X) {
     a.gap += FLEE_SPEED;
     a.lift += FLEE_RISE; // the carpet climbs away
     if (appleScreenX(a, pipX) > W + 40) { a.state = 'gone'; events.push('gone'); }
+  }
+  if (a.state === 'breather') { // backs off to the start distance, then comes again
+    a.gap = Math.min(APPLE_START_GAP, a.gap + 8);
+    a.lift = APPLE_CARPET_LIFT;
+    if (--a.breatherT <= 0) events.push('ready');
+  } else if (a.state === 'crash') { // the carpet sputters down
+    a.lift = Math.max(0, a.lift - 0.4);
+    a.tilt = Math.min(0.5, a.tilt + 0.01);
+    if (--a.crashT <= 0) events.push('crashed');
   }
   return events;
 }

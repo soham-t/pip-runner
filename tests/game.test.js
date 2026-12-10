@@ -315,3 +315,55 @@ test('game: a booster capsule, a lobbed bottle with its shadow and power bullets
   st.bullets.push({ x: 410, y: 350, w: 18, h: 9, power: true });
   assert(region(400, 340, 40, 30) !== noBullet, 'the power bullet is painted');
 });
+
+test('game: the boss is drawn on his war-carpet with the phase on the life bar, tips over in the crash, and Pip holds the briefcase at victory', () => {
+  const { game } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  st.lives = 99;
+  const run = (n) => { for (let i = 0; i < n; i++) { st.invuln = 999; game.update(); } };
+  game.debug.jumpTo(20, 999);
+  for (let i = 0; i < 2000 && !(st.apple && st.apple.state === 'fight'); i++) run(1);
+  assert(st.boss && st.apple && st.apple.state === 'fight', 'the boss is fighting');
+  const a = st.apple;
+  clearAhead(st); st.world.steps = []; a.atk.cd = 99999;
+  const ctx = game.debug.ctx;
+  const region = (x, y, w, h) => { game.render(); return Array.from(ctx.getImageData(x, y, w, h).data).join(','); };
+
+  const label = () => region(636, 34, 110, 24); // right of the life bar: "APPLE 1/3"
+  const phase1 = label();
+  st.boss.phase = 2;
+  assert(label() !== phase1, 'the life bar shows which phase this is');
+  st.boss.phase = 1;
+
+  const ab = appleBox(a, st.pip.x);
+  const carpet = () => region(ab.x - 18, ab.y + ab.h - 6, ab.w + 36, 16);
+  const war = carpet();
+  const cfg = a.cfg;
+  a.cfg = { ...cfg, boss: false };
+  assert(carpet() !== war, 'the boss rides the steel-rimmed war-carpet');
+  a.cfg = cfg;
+
+  a.life = 0; run(182);
+  a.armour = 0; a.life = 0; run(182);
+  a.life = 0; run(40);
+  eq(a.state, 'crash');
+  assert(a.tilt > 0.2, 'the carpet is tipping');
+  const cb = appleBox(a, st.pip.x);
+  const body = () => region(cb.x - 30, cb.y - 10, cb.w + 60, cb.h + 20);
+  const tipped = body();
+  const tilt = a.tilt;
+  a.tilt = 0;
+  assert(body() !== tipped, 'the crashing boss is drawn tipped over');
+  a.tilt = tilt;
+
+  for (let i = 0; i < 200 && game.phase !== 'victory'; i++) run(1);
+  eq(game.phase, 'victory');
+  st.invuln = 0; // no flashing, so both renders show Pip the same
+  const hand = () => region(st.pip.x + st.pip.w - 4, st.pip.y + 18, 28, 26);
+  const holding = hand();
+  st.phase = 'run';
+  const empty = hand();
+  st.phase = 'victory';
+  assert(holding !== empty, 'Pip holds the briefcase at victory');
+});

@@ -31,3 +31,11 @@ export function clearCourse(st) {
   for (const k of ['gaps', 'steps', 'obstacles', 'platforms', 'items', 'doors']) st.world[k] = [];
   st.world.nextX = 1e12;
 }
+
+// Runs Pip to the 20 km mark and steps until the boss has landed and is fighting.
+export function bossFight(r) {
+  r.game.debug.jumpTo(20, 999);
+  for (let i = 0; i < 2000 && !(r.st.apple && r.st.apple.state === 'fight'); i++) step(r);
+  if (!(r.st.apple && r.st.apple.state === 'fight')) throw new Error('the boss never arrived');
+  return r.st.apple;
+}

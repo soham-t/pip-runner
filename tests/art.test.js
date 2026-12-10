@@ -61,6 +61,8 @@ test('art: every sprite paints pixels where it is drawn', () => {
     ['bullet', (c) => art.drawBullet(c, { x: 110, y: 110, w: 12, h: 5 })],
     ['briefcase', (c) => art.drawBriefcase(c, 110, 110)],
     ['bottle', (c) => art.drawBottle(c, 110, 110)],
+    ['boss on war carpet', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, war: true })],
+    ['crashing carpet', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, war: true, tilt: 0.4 })],
   ];
   for (const [name, draw] of cases) {
     ctx.clearRect(0, 0, 960, 540);

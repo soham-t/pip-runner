@@ -64,3 +64,14 @@ export function levelSpec(n) {
 export function fightAtM(rng, n) {
   return (n - 1) * LEVEL_M + randInt(rng, 450, 600);
 }
+
+// The boss at the end of level 20: one big fight in three phases (spec §5.7).
+export const BOSS_PHASES = [
+  { life: 40, armour: 0, mixed: false, warn: 22, atk: [90, 130] }, // rapid single blobs
+  { life: 40, armour: 25, mixed: 'burst', warn: 22, atk: [150, 210] }, // armour back on, plus bursts
+  { life: 50, armour: 0, mixed: true, warn: 22, atk: [120, 170] }, // everything
+];
+
+export function bossCfg(phase) {
+  return { ...levelSpec(LEVEL_COUNT).apple, ...BOSS_PHASES[phase - 1], shoots: true, boosters: true, boss: true };
+}

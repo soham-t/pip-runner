@@ -14,7 +14,8 @@ export function createAttacks(rng, cfg) {
 export const BURST_GAP = 12;
 
 export function planAttack(cfg, rng) {
-  const kind = cfg.mixed ? ['blob', 'burst', 'bottle'][randInt(rng, 0, 2)] : 'blob';
+  const kinds = cfg.mixed === 'burst' ? ['blob', 'burst'] : cfg.mixed ? ['blob', 'burst', 'bottle'] : ['blob'];
+  const kind = kinds[randInt(rng, 0, kinds.length - 1)];
   if (kind === 'burst') return [{ kind: 'blob', wait: cfg.warn }, { kind: 'blob', wait: BURST_GAP }];
   return [{ kind, wait: cfg.warn }];
 }
