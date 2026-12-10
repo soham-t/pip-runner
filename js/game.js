@@ -1,5 +1,5 @@
 import * as C from './constants.js';
-import { createBody, startJump, stepBody, aabb, punchBox, stomps } from './physics.js';
+import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
@@ -86,6 +86,7 @@ export function createGame(ctx, input, { onGameOver }) {
       fight: 'none', fightT: 0, apple: null, fightLevel: 1, boss: null, champion: false,
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
       prevFeet: C.GROUND_Y, squashes: [],
+      crouching: false,
     };
     st.nextFightAt = fightAtM(rng, 1);
     return st;
@@ -151,6 +152,7 @@ export function createGame(ctx, input, { onGameOver }) {
     bobFloats(w, s.clock, p, left);
     s.prevFeet = p.y + p.h;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
+    applyCrouch();
     if (p.y > C.H) {
       liquidFx(gapAt(w, left + p.w / 2));
       if (!w.calm) { // once the boss is beaten a fall costs nothing
@@ -307,6 +309,20 @@ export function createGame(ctx, input, { onGameOver }) {
     if (dir) moveTo(Math.min(C.PIP_MAX_X, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
   }
 
+  // Pip's box size for the pose he is in (spec §3).
+  function pipSize(crouch) {
+    return { w: C.PIP_W, h: crouch ? C.CROUCH_H : C.PIP_H };
+  }
+
+  // Crouch while ↓ is held and Pip stands on something; stand up otherwise. Runs after the body
+  // step, so landing with ↓ held crouches on that frame and a jump stands him up as he leaves.
+  function applyCrouch() {
+    const p = s.pip;
+    s.crouching = input.isHeld('crouch') && p.onGround;
+    const { w, h } = pipSize(s.crouching);
+    if (p.w !== w || p.h !== h) setSize(p, w, h);
+  }
+
   // ---------- points, combo, power-ups ----------
   function addPoints(base) { s.points += base * comboMult(s.combo.chain); }
 
@@ -371,6 +387,7 @@ export function createGame(ctx, input, { onGameOver }) {
     const left = b.x + p.x;
     driftClouds(b, p, left);
     stepBody(p, input.isHeld('jump'), bonusSupports(b, left, left + p.w));
+    applyCrouch();
     const box = pipBox();
     for (const c of b.coins) {
       const sx = c.x - b.x;

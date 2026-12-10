@@ -22,6 +22,7 @@ export const PIP_H = 56;
 export const PIP_MIN_X = 40; // how far back Pip can drop (left edge of his box)
 export const PIP_MAX_X = W / 2 - PIP_W; // how far forward: up to the middle of the screen
 export const PIP_WALK = 3.5; // px per frame on top of the scrolling world
+export const CROUCH_H = 34; // Pip's height crouched (spec §3): top at y 426 on the ground
 
 export const PUNCH_ACTIVE_MS = 250;
 export const PUNCH_COOLDOWN_MS = 400;

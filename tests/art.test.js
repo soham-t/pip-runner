@@ -138,3 +138,12 @@ test('art: the life bar carries a gun tier badge, and it changes with the tier',
   assert(double !== none, 'the badge is painted left of the bar');
   assert(double !== power, 'the badge shows the tier');
 });
+
+test('art: a crouched Pip is drawn squashed from his feet', () => {
+  const draw = (box) => { const ctx = canvas(); art.drawPip(ctx, box, { pose: 'run', t: 0 }); return ctx; };
+  const stand = draw({ x: 100, y: 100, w: 36, h: 56 });
+  const crouch = draw({ x: 100, y: 122, w: 36, h: 34 });
+  assert(painted(stand, 80, 96, 80, 14), 'standing: his head is up top');
+  assert(!painted(crouch, 80, 90, 80, 24), 'crouched: nothing up there');
+  assert(painted(crouch, 80, 122, 80, 34), 'crouched: drawn in his box');
+});

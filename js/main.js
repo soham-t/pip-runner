@@ -19,6 +19,7 @@ bindKeyboard(input);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 document.body.classList.toggle('touch', isTouch);
 bindTouchButton(input, $('t-jump'), 'jump');
+bindTouchButton(input, $('t-crouch'), 'crouch');
 bindTouchButton(input, $('t-left'), 'left');
 bindTouchButton(input, $('t-right'), 'right');
 bindTouchButton(input, $('t-action'), 'action');

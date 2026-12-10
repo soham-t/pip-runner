@@ -1,4 +1,4 @@
-import { W, H, GROUND_Y, COIN_R } from './constants.js';
+import { W, H, GROUND_Y, COIN_R, PIP_W, PIP_H } from './constants.js';
 import { POWERUP_FRAMES } from './powerups.js';
 import { MAX_TIER } from './fight.js';
 
@@ -111,7 +111,16 @@ function label(ctx, text, x, y, align = 'left', size = 22, color = '#ffffff') {
 const GUN_COLORS = ['#4b5563', '#2563eb', '#16a34a', '#9333ea', '#ea580c']; // gun body per tier
 const GUN_LIGHT = ['#d1d5db', '#93c5fd', '#86efac', '#d8b4fe', '#fdba74']; // badge text per tier
 
-export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainbow = false, gun = 0 } = {}) {
+export function drawPip(ctx, box, opts = {}) {
+  if (box.w !== PIP_W || box.h !== PIP_H) { // crouched or big: the same Pip, squashed or grown from his feet
+    ctx.save();
+    ctx.translate(box.x, box.y + box.h);
+    ctx.scale(box.w / PIP_W, box.h / PIP_H);
+    drawPip(ctx, { x: 0, y: -PIP_H, w: PIP_W, h: PIP_H }, opts);
+    ctx.restore();
+    return;
+  }
+  const { pose = 'run', t = 0, flashing = false, rainbow = false, gun = 0 } = opts;
   if (flashing && Math.floor(t / 4) % 2 === 0) return;
   if (rainbow) {
     ctx.save();

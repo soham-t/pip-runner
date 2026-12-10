@@ -75,3 +75,8 @@ test('input: arrow keys and A/D walk left and right', () => {
 test('input: C is the shield', () => {
   eq(keyAction({ code: 'KeyC', target: { tagName: 'CANVAS' } }), 'shield');
 });
+
+test('input: ↓ and S crouch', () => {
+  eq(keyAction({ code: 'ArrowDown', target: { tagName: 'CANVAS' } }), 'crouch');
+  eq(keyAction({ code: 'KeyS', target: { tagName: 'CANVAS' } }), 'crouch');
+});

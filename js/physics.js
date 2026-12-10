@@ -18,6 +18,13 @@ export function startJump(body) {
   return true;
 }
 
+// Changes a body's size with its feet and left edge where they are (crouching, growing).
+export function setSize(body, w, h) {
+  body.y += body.h - h;
+  body.w = w;
+  body.h = h;
+}
+
 export const LAND_SLOP = 1; // px: a surface that rose into falling feet this frame still catches them
 
 // supports: y of every surface top under the body this frame (ground and/or platforms).
