@@ -297,4 +297,12 @@ export function drawTerrain(ctx, world, scrollX, i, t) {
     .sort((p, q) => p[0] - q[0]);
   for (const [a, b] of groundSpans(holes)) brick(ctx, pal, a, b, GROUND_Y, scrollX);
   for (const [a, b, kind] of holes) drawHole(ctx, kind, a, b, t);
+  for (const q of world.steps) {
+    const a = q.x - scrollX;
+    const b = a + q.w;
+    if (b < 0 || a > W) continue;
+    brick(ctx, pal, Math.max(a, 0), Math.min(b, W), GROUND_Y - q.h, scrollX);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    if (a >= 0) ctx.fillRect(a, GROUND_Y - q.h + 8, 4, q.h - 8);
+  }
 }

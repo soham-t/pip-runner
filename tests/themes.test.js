@@ -52,3 +52,10 @@ test('themes: each world paints its own ground, with pits left dark', () => {
   });
   assert(bodies.size >= 8, `only ${bodies.size} different grounds`);
 });
+
+test('themes: raised steps are painted in the ground colours', () => {
+  const ctx = canvas();
+  drawTerrain(ctx, { ...emptyWorld, steps: [{ x: 300, w: 200, h: 80 }] }, 0, 0, 0);
+  assert(ctx.getImageData(400, GROUND_Y - 60, 1, 1).data[3] === 255, 'step body painted');
+  assert(ctx.getImageData(100, GROUND_Y - 60, 1, 1).data[3] === 0, 'nothing painted above flat ground');
+});

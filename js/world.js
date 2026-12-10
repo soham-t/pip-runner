@@ -4,6 +4,7 @@ import {
 } from './constants.js';
 import { jumpProfile } from './physics.js';
 import { randRange, randInt } from './rng.js';
+import { stepBlocks } from './terrain.js';
 import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX } from './levels.js';
 
 export const FULL_JUMP = jumpProfile(true);
@@ -71,8 +72,9 @@ function addSegment(world, g) {
     else addCoinRun(world);
     return;
   }
-  if (g.lv) { // leveled worlds roll once more for the world's own features (steps and pools join in Tasks 3-4)
+  if (g.lv) { // leveled worlds roll once more for the world's own features (pools join in Task 4)
     const f = world.rng();
+    if (g.lv.stepCap && f >= 0.15 && f < 0.35 && addSteps(world, g)) return;
     if (g.lv.platformBoost && f >= 0.35 && f < 0.45) { addPlatform(world, g); return; }
   }
   if (roll < 0.15) addCoinRun(world);
@@ -103,6 +105,19 @@ function addPlatform(world, g) {
   const n = Math.floor(w / 40);
   for (let i = 0; i < n; i++) world.coins.push({ x: x0 + 20 + i * 40, y: PLATFORM_Y - 24, taken: false });
   after(world, x0 + w, g); // spacing after platforms stops Pip jumping a wall from a platform
+}
+
+// Raised ground: run-up and landing room come from the spacing before and after every segment.
+function addSteps(world, g) {
+  const blocks = stepBlocks(world.rng, world.nextX, g.lv.stepCap, hazardSpacing(g.speed));
+  const end = blocks[blocks.length - 1].x + blocks[blocks.length - 1].w;
+  if (end - world.nextX > g.room) return false;
+  world.steps.push(...blocks);
+  for (const q of blocks) {
+    for (let i = 0; i < 4; i++) world.coins.push({ x: q.x + q.w / 2 - 60 + i * 40, y: GROUND_Y - q.h - 30, taken: false });
+  }
+  after(world, end, g);
+  return true;
 }
 
 function addGap(world, g) {
@@ -149,6 +164,7 @@ export function gapAt(world, x) {
 export function supportsAt(world, left, right) {
   const tops = [];
   if (!gapAt(world, (left + right) / 2)) tops.push(GROUND_Y);
+  for (const q of world.steps) if (right > q.x && left < q.x + q.w) tops.push(GROUND_Y - q.h);
   for (const p of world.platforms) if (right > p.x && left < p.x + p.w) tops.push(p.y);
   return tops;
 }

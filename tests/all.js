@@ -8,3 +8,4 @@ import './input.test.js';
 import './intro.test.js';
 import './levels.test.js';
 import './flow.test.js';
+import './terrain.test.js';

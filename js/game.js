@@ -1,6 +1,7 @@
 import * as C from './constants.js';
 import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond } from './world.js';
+import { groundTopAt, faceHit } from './terrain.js';
 import { createApple, appleUpdate, appleBox, appleHit, nextFightTarget } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32 } from './rng.js';
@@ -118,6 +119,8 @@ export function createGame(ctx, input, { onGameOver }) {
     }
 
     walk((input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0));
+    pushFromFaces();
+    if (s.phase !== 'run') return;
     const left = s.scrollX + p.x;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     if (p.y > C.H) {
@@ -214,6 +217,24 @@ export function createGame(ctx, input, { onGameOver }) {
     if (dir) moveTo(Math.min(C.PIP_MAX_X, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
   }
 
+  // Step faces are solid: running into one shoves Pip back along the screen. Shoved off the left
+  // edge, he loses a life and stands up again on top of that step at his usual spot.
+  function pushFromFaces() {
+    const p = s.pip;
+    const left = s.scrollX + p.x;
+    const face = faceHit(s.world, left, left + p.w, p.y + p.h);
+    if (face === null) return;
+    moveTo(face - s.scrollX - p.w);
+    if (p.x >= -p.w / 2) return;
+    loseLife(true);
+    if (s.phase !== 'run') return;
+    moveTo(C.PIP_X);
+    p.y = groundTopAt(s.world, s.scrollX + p.x + p.w / 2) - p.h;
+    p.vy = 0;
+    p.onGround = true;
+    if (s.apple && s.apple.state === 'fight') s.apple.gap = C.APPLE_START_GAP;
+  }
+
   function respawn() {
     const p = s.pip;
     const fellAt = s.scrollX + p.x + p.w / 2; // find the pit where he actually fell...
@@ -221,7 +242,7 @@ export function createGame(ctx, input, { onGameOver }) {
     moveTo(C.PIP_X); // ...then put him back at his usual spot, past that pit
     const center = s.scrollX + p.x + p.w / 2;
     if (g) s.scrollX += Math.max(0, g.x + g.w + 40 - center);
-    p.y = C.GROUND_Y - p.h;
+    p.y = groundTopAt(s.world, s.scrollX + p.x + p.w / 2) - p.h;
     p.vy = 0;
     p.onGround = true;
     if (s.apple && s.apple.state === 'fight') s.apple.gap = C.APPLE_START_GAP;
@@ -235,6 +256,7 @@ export function createGame(ctx, input, { onGameOver }) {
       if (o.type === 'barrel') {
         if (o.x - s.scrollX < C.W + 20) o.active = true;
         if (o.active) { o.x += o.vx; o.rot -= (s.speed + C.BARREL_ROLL) / C.BARREL_R; }
+        if (groundTopAt(s.world, o.x) < C.GROUND_Y) { o.alive = false; continue; }
       }
       const box = { x: o.x - s.scrollX, y: o.y, w: o.w, h: o.h };
       if (box.x > C.W || box.x + box.w < 0) continue;
