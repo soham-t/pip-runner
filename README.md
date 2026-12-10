@@ -11,20 +11,23 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 | Move forward / back | → / ← or D / A | ▶ / ◀ buttons |
 | Jump (hold for higher) | Space, ↑ or W | Jump button |
 | Punch (Fire during Apple fights) | X or J | Punch / Fire button |
-| Shield (Apple fights, level 5+) | Hold C | Shield button |
+| Crouch (on the ground) | Hold ↓ or S | Crouch button |
+| Shield (Apple fights, level 3+) | Hold C | Shield button |
 | Pause | P or Esc | ❚❚ |
 | Mute | M | — |
 
 - **Move** forward to reach coins sooner (riskier), or drop back for more time to react. The world keeps scrolling either way.
-- **Jump** over spikes, gaps and rolling barrels.
+- **Jump** over spikes, gaps, rolling barrels and low bats. **Crouch** (hold ↓) under birds, swooping hawks and high rockets. Watch for a shadow on the ground from level 13: a rock is about to fall there, so move.
 - **Punch** through cracked walls and spiky Grumbles. They're too tall to jump (but you can stomp them from above).
 - **Coins:** collect them along the ground, in arcs over gaps, and on floating platforms.
 - **Levels:** every 500 m is a new level (20 in all), a little faster each time. The world changes every two levels: meadow, sunset hills, night town, misty forest, desert canyon, snow peaks, river delta, seaside docks, volcano and Apple's fortress. Expect steps and ledges, and from level 13 water and lava to hop across on logs, piers and stones.
 - **Power-ups:** magnet, double coins, star (smash anything) and extra hearts (up to 5).
 - **Combo:** keep collecting and punching without a break for ×2 up to ×5 points.
 - **Sky doors:** from level 2, a glowing door hides a 12-second bonus stage full of coins.
-- **Apple fights:** once per level. From level 5 Apple fires back (hold C to shield; you can't fire while shielding), later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules to upgrade your gun (see gun tiers below). At 10 km comes the three-phase boss; beat him to win.
+- **Apple fights:** once per level. From level 3 Apple fires back: hold C to raise the shield, and keep firing behind it. The shield runs on energy (the bar under your hearts): about 3 seconds from full, and once it's empty it stays down until it has refilled a quarter. From level 6 he also fires rockets, high (crouch) or low (jump), with a flashing arrow first; from level 15 they come in pairs. Later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules to upgrade your gun (see gun tiers below). At 10 km comes the three-phase boss; beat him to win.
 - **Stomp Grumbles.** Land on a Grumble from above and it squashes: Pip bounces and it scores like a punch. Touching one any other way still hurts.
+- **Brick ledges are solid.** Jump up into one and you bonk your head; run into its front mid-jump and it hurts. Get on top by jumping before you reach it. (ledges inside an Apple fight arena stay jump-through)
+- **The power brick.** About once a level, a row of three bricks has a glowing one in the middle. Bonk it from below to free a seed, then grab the seed (it drifts ahead — chase it with →) to **go big**: Big Pip jumps much higher, clears walls and Grumbles, and stomps Grumbles easily. Their caps slide ahead, knock out other Grumbles and barrels, and float on the next pool as a stepping stone. A hit shrinks Big Pip back instead of costing a life (a fall still costs one).
 - **Sky stages fight back.** From level 4, Pip drops back from a sky stage onto Grumbles (stomp them!), and from level 13 there is a pit or spikes after them. Cloud hops get longer and clouds narrower as levels rise; from level 12 some clouds drift.
 - **Upgrade your gun in fights.** From level 3, ⚡ capsules float in during Apple fights. Each one raises the gun a tier: Blaster → Rapid → Double → Spread (its high shot pops Apple's bottles) → Power. Every hit that costs a life drops a tier, and each fight (and the boss as a whole) starts at the Blaster. The top tier rises with level: Double up to level 6, Spread up to level 12, Power from 13.
 - **It gets hard.** Levels 1-3 are gentle; from level 4 hazards come closer together and in chains (spikes then a pit, a barrel then a wall...). From level 8 Apple's fights run longer too, up to 100 hits instead of 50. Reaching Apple's last stand at 10 km takes real skill.
@@ -56,12 +59,9 @@ Then open http://localhost:8771. The game uses ES modules, so it needs a web ser
 ```bash
 node tests/run-node.mjs
 ```
+The robot players (`tests/robots.test.js`, `tests/course-robots.test.js`) crouch, hop rockets and bats, and manage shield energy. They prove the game can be beaten while staying hard. `node tests/tools/tune.mjs` prints their curves.
+
 Browser tests (art and game): open http://localhost:8771/tests/tests.html.
-
-Robot players prove the difficulty curve: `tests/course-robots.test.js` (a skilled robot clears every level, a relaxed one runs out of lives in levels 6-10) and `tests/robots.test.js` (fights). To see the curves while tuning:
-
-    node tests/tools/tune.mjs course
-    node tests/tools/tune.mjs fights
 
 ## Credits
 
