@@ -1,7 +1,7 @@
 import * as C from './constants.js';
 import { createBody, startJump, stepBody, aabb, punchBox, stomps } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
-import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
+import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
 import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, POWER_FRAMES, BOOST_EVERY } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
@@ -350,7 +350,7 @@ export function createGame(ctx, input, { onGameOver }) {
     const door = s.world.doors.find((d) => !d.used && aabb(p, { x: d.x - s.scrollX, y: d.y, w: d.w, h: d.h }));
     if (!door) return;
     door.used = true;
-    s.bonus = createBonus(s.rng, s.speed);
+    s.bonus = createBonus(s.rng, s.speed, levelSpec(s.level).bonus);
     s.bullets = [];
     s.punchT = 0;
     moveTo(C.PIP_X);
@@ -369,6 +369,7 @@ export function createGame(ctx, input, { onGameOver }) {
     input.consume('action');
     walk((input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0));
     const left = b.x + p.x;
+    driftClouds(b, p, left);
     stepBody(p, input.isHeld('jump'), bonusSupports(b, left, left + p.w));
     const box = pipBox();
     for (const c of b.coins) {

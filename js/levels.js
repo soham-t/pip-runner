@@ -61,6 +61,30 @@ export const COURSE_TUNE = REACT.map((react, i) => ({
   react, hazardShare: HAZARD_SHARE[i], chain: CHAIN[i], chainMax: CHAIN_MAX[i], punchShare: PUNCH_SHARE[i], heartShare: HEART_SHARE[i],
 }));
 
+// Sky-stage cloud courses (spec §5.3): set at levels 2, 10 and 20, straight lines in between.
+// hop: share of a max jump; gapMin: share of the hop cap; widths in px; climb: largest rise in px.
+const BONUS_AT = [
+  { n: 2, hop: 0.75, gapMin: 0.4, wMin: 180, wMax: 300, climb: 60 },
+  { n: 10, hop: 0.85, gapMin: 0.6, wMin: 130, wMax: 220, climb: 75 },
+  { n: 20, hop: 0.95, gapMin: 0.85, wMin: 90, wMax: 150, climb: 90 },
+];
+export const DRIFT_FROM = 12; // from this level every other cloud drifts up and down
+
+export function bonusTune(n) {
+  const k = Math.max(2, Math.min(LEVEL_COUNT, n));
+  const [a, b] = k <= 10 ? [BONUS_AT[0], BONUS_AT[1]] : [BONUS_AT[1], BONUS_AT[2]];
+  const f = (k - a.n) / (b.n - a.n);
+  const mix = (key) => a[key] + (b[key] - a[key]) * f;
+  return {
+    hop: +mix('hop').toFixed(3),
+    gapMin: +mix('gapMin').toFixed(3),
+    wMin: Math.round(mix('wMin')),
+    wMax: Math.round(mix('wMax')),
+    climb: Math.round(mix('climb')),
+    drift: k >= DRIFT_FROM,
+  };
+}
+
 export function levelSpec(n) {
   const world = Math.floor((n - 1) / 2);
   const id = WORLDS[world].id;
@@ -74,6 +98,7 @@ export function levelSpec(n) {
     worldName: WORLDS[world].name,
     speed: +(4 + 0.3 * (n - 1)).toFixed(2),
     course: COURSE_TUNE[n - 1],
+    bonus: bonusTune(n),
     stepCap,
     pool: n >= 17 ? 'lava' : n >= 13 ? 'water' : null,
     floatKinds: FLOATS[id] ?? [],

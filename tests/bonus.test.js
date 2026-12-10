@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import { W, H, GROUND_Y, PX_PER_M, PIP_X, GRUMBLE_W, PIP_W } from '../js/constants.js';
-import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports } from '../js/bonus.js';
+import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports, hopReach, DRIFT } from '../js/bonus.js';
 import { createWorld, generateUntil, maxGapWidth, clearRange, layLanding, landingStats, simulateDrop, LANDING_CLEAR, chainReact, CHAIN_PIT, FULL_JUMP } from '../js/world.js';
 import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
 import { headless, step } from './headless.js';
@@ -286,4 +286,73 @@ test('bonus: accepted landing sets pass at four speeds and the fallback never fi
     }
   }
   eq(landingStats.fallbacks, before);
+});
+
+test('bonus: cloud courses follow the level (spec §5.3): hop cap, gap range, widths, climbs, drift', () => {
+  for (const n of [2, 10, 12, 20]) {
+    const tune = levelSpec(n).bonus;
+    const speed = levelSpec(n).speed;
+    const hopMax = tune.hop * maxGapWidth(speed);
+    for (let seed = 1; seed <= 20; seed++) {
+      const b = createBonus(mulberry32(seed), speed, tune);
+      for (let i = 1; i < b.clouds.length; i++) {
+        const p = b.clouds[i - 1];
+        const c = b.clouds[i];
+        const base = (q) => q.baseY ?? q.y;
+        const gap = c.x - (p.x + p.w);
+        const worst = base(p) - base(c) + (p.drift || c.drift ? DRIFT : 0);
+        const tag = `level ${n} seed ${seed} cloud ${i}`;
+        assert(gap <= hopMax + 1e-6, `${tag}: hop ${gap.toFixed(1)} over the cap`);
+        assert(gap <= hopReach(speed, worst) + 1e-6, `${tag}: hop out of reach with a ${worst} px climb`);
+        assert(gap >= Math.min(tune.gapMin * hopMax, hopReach(speed, worst)) - 1e-6, `${tag}: hop ${gap.toFixed(1)} under the range`);
+        assert(c.w >= tune.wMin && c.w <= tune.wMax, `${tag}: width ${c.w}`);
+        assert(base(p) - base(c) <= tune.climb, `${tag}: climb too high`);
+        eq(!!c.drift, n >= 12 && i % 2 === 1, `${tag}: drift`);
+      }
+    }
+  }
+  eq([2, 10, 20].map((n) => levelSpec(n).bonus.hop), [0.75, 0.85, 0.95]);
+  eq([2, 10, 20].map((n) => [levelSpec(n).bonus.wMin, levelSpec(n).bonus.wMax]), [[180, 300], [130, 220], [90, 150]]);
+  eq([2, 10, 20].map((n) => levelSpec(n).bonus.climb), [60, 75, 90]);
+  eq([11, 12].map((n) => levelSpec(n).bonus.drift), [false, true]);
+});
+
+test('bonus: hopReach shrinks as the climb grows and never exceeds a full jump', () => {
+  const s = 7;
+  assert(hopReach(s, 0) > hopReach(s, 60) && hopReach(s, 60) > hopReach(s, 120), 'higher clouds are harder to reach');
+  eq(hopReach(s, -40), s * FULL_JUMP.airFrames + PIP_W - 8, 'a drop down uses the whole jump');
+});
+
+test('bonus: the sky door opens the level\'s own cloud course', () => {
+  const r = headless();
+  r.game.debug.jumpTo(20, 120);
+  const st = r.st;
+  st.nextFightAt = Infinity;
+  st.world.doors.push({ x: st.scrollX + st.pip.x, y: st.pip.y, w: 48, h: 64, used: false });
+  step(r);
+  assert(st.bonus, 'bonus started');
+  assert(st.bonus.clouds.slice(1).every((c) => c.w >= 90 && c.w <= 150), 'level-20 cloud widths');
+});
+
+test('bonus: Pip rides a drifting cloud up and down without sinking through', () => {
+  const r = headless();
+  r.game.debug.jumpTo(14, 120);
+  const st = r.st;
+  st.nextFightAt = Infinity;
+  st.world.doors.push({ x: st.scrollX + st.pip.x, y: st.pip.y, w: 48, h: 64, used: false });
+  step(r);
+  const b = st.bonus;
+  assert(b, 'bonus started');
+  const y0 = b.clouds[0].y;
+  b.clouds = [{ x: 0, y: y0, w: 1e7, h: 18, drift: true, baseY: y0, phase: 0 }];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < 300; i++) {
+    step(r);
+    assert(st.bonus, `fell off at frame ${i}`);
+    assert(st.pip.onGround && Math.abs(st.pip.y + st.pip.h - b.clouds[0].y) < 1, `frame ${i}: not standing on the cloud`);
+    lo = Math.min(lo, st.pip.y);
+    hi = Math.max(hi, st.pip.y);
+  }
+  assert(hi - lo > 50, `Pip only moved ${(hi - lo).toFixed(1)} px: the cloud is not drifting`);
 });
