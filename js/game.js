@@ -765,7 +765,8 @@ export function createGame(ctx, input, { onGameOver }) {
       if (sh.dead) continue; // popped by a bullet this frame
       if (sh.kind === 'rocket') {
         sh.x -= sh.vx;
-        if (shield && aabb(shield, sh)) { block(sh); spendEnergy(s.energy, C.ROCKET_SHIELD_COST); }
+        // The shield takes only a rocket that would also have hit Pip: a crouch dodges a high one.
+        if (shield && aabb(shield, sh) && aabb(shrink(p, 4), sh)) { block(sh); spendEnergy(s.energy, C.ROCKET_SHIELD_COST); }
         else if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#ff7a1a'); hurtByApple(); }
         continue;
       }

@@ -566,6 +566,30 @@ test('fights: the shield blocks a rocket for 63 energy; a rocket hit drops a gun
   eq([hit.st.lives, hit.st.gun], [2, 1]);
 });
 
+test('fights: a crouched shield does not take a high rocket that would have missed his body', () => {
+  const run = (rocket, frames) => {
+    const d = rocketDuel('high');
+    if (!rocket) d.st.shots.length = 0;
+    d.r.input.press('crouch'); d.r.input.press('shield');
+    let n = 0;
+    for (let i = 0; i < (frames ?? 120) && (frames || d.st.shots.length); i++, n++) d.r.game.update();
+    return { ...d, n };
+  };
+  const duck = run(true);
+  eq(duck.st.lives, 3, 'unhurt');
+  assert(duck.st.crouching && duck.st.shielding, 'crouched with the shield up');
+  const control = run(false, duck.n); // the same frames of shield, no rocket
+  eq(duck.st.energy.e, control.st.energy.e, 'the rocket cost no energy');
+});
+
+test('fights: a crouched shield still blocks a low rocket aimed at his body', () => {
+  const d = rocketDuel('low');
+  d.r.input.press('crouch'); d.r.input.press('shield');
+  flyBy(d.r, d.st);
+  eq(d.st.lives, 3);
+  assert(SHIELD_MAX - d.st.energy.e >= 63, 'the block cost 63');
+});
+
 test('fights: rockets fly at the head band (high) and the low band (low)', () => {
   const ab = { x: 700, y: 300, w: 44, h: 80 };
   const hi = createRocket(ab, 'high'); const lo = createRocket(ab, 'low');
