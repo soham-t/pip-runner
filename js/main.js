@@ -4,7 +4,7 @@ import { createGame } from './game.js';
 import {
   createSession, addRun, leaderboard, sanitizeName,
   saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, LAST_SAVED_KEY,
-  allTimeBoard, isNewAllTimeBest, mergeRuns, loadAllTime, addToAllTime,
+  allTimeBoard, isNewAllTimeBest, mergeRuns, loadAllTime, addToAllTime, boardRow,
 } from './scores.js';
 import { saveSession, loadSavedRuns, browserDeps, singleFlight } from './save.js';
 import { unlockAudio, setMuted, isMuted } from './audio.js';
@@ -128,7 +128,7 @@ function onGameOver(run, cause) {
   saveSessionToStorage(store, session);
   const titles = { apple: 'Apple got you!', victory: 'You got the briefcase back!' };
   $('over-title').textContent = titles[cause] ?? 'Game over';
-  $('over-detail').textContent = `${lastRun.player} scored ${lastRun.score} · ${plural(lastRun.coins, 'coin')} · `
+  $('over-detail').textContent = `${lastRun.player} scored ${lastRun.score} · level ${lastRun.level ?? 1} · ${plural(lastRun.coins, 'coin')} · `
     + `${Math.floor(lastRun.distanceM)} m · ${lastRun.punched} punched · ${plural(lastRun.fights, 'Apple fight')} survived`;
   $('new-best').classList.toggle('hidden', !isNewAllTimeBest(savedRuns, session, lastRun));
   renderBoard();
@@ -153,7 +153,7 @@ function renderBoard() {
   rows.forEach((r, i) => {
     const tr = document.createElement('tr');
     if (lastRun && r.endedAt === lastRun.endedAt && r.player === lastRun.player) tr.className = 'current';
-    [i + 1, r.player, r.score, r.coins, `${Math.floor(r.distanceM)} m`].forEach((v, col) => {
+    boardRow(r, i).forEach((v, col) => {
       const td = document.createElement('td');
       td.textContent = String(v);
       if (col === 1 && r.isPlayerBest) td.className = 'best';

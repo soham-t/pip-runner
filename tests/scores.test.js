@@ -2,7 +2,7 @@ import { test, assert, eq } from './harness.js';
 import {
   computeScore, sessionId, createSession, sanitizeName, addRun, leaderboard,
   saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, STORAGE_KEY, LAST_SAVED_KEY,
-  mergeRuns, allTimeBoard, isNewAllTimeBest, loadAllTime, addToAllTime, ALL_TIME_KEY,
+  mergeRuns, allTimeBoard, isNewAllTimeBest, loadAllTime, addToAllTime, ALL_TIME_KEY, boardRow,
 } from '../js/scores.js';
 
 function fakeStorage() {
@@ -129,4 +129,9 @@ test('scores: every saved session is added to the browser copy once', () => {
 
 test('scores: with points, the score is floor(metres) + points', () => {
   eq(computeScore({ distanceM: 1234.9, points: 560, coins: 4, punched: 2, banknotes: 3, fights: 1 }), 1234 + 560);
+});
+
+test('scores: board rows show the level and a crown for champions', () => {
+  eq(boardRow({ player: 'Asha', score: 25000, coins: 300, distanceM: 20012.4, level: 20, champion: true }, 0), [1, '👑 Asha', 25000, 20, 300, '20012 m']);
+  eq(boardRow({ player: 'Bo', score: 90, coins: 2, distanceM: 50, level: null, champion: false }, 4), [5, 'Bo', 90, '–', 2, '50 m']);
 });

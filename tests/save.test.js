@@ -1,16 +1,17 @@
 import { test, assert, eq } from './harness.js';
 import {
-  csvEscape, appendCsv, CSV_HEADER, FILE_NAME, fallbackFilename, saveSession, singleFlight, runToRow, createDownloader,
+  csvEscape, appendCsv, CSV_HEADER, LEGACY_HEADER, FILE_NAME, fallbackFilename, saveSession, singleFlight, runToRow, createDownloader,
   parseCsv, loadSavedRuns,
 } from '../js/save.js';
 
-const HEADER = 'date,time,session_id,player,score,coins,distance_m,obstacles_punched,fights_survived,banknotes';
+const LEGACY = 'date,time,session_id,player,score,coins,distance_m,obstacles_punched,fights_survived,banknotes';
+const HEADER = `${LEGACY},level,champion`;
 const session = () => ({
   id: '20261210-090000',
   startedAt: '2026-12-10T03:30:00.000Z',
   runs: [
-    { player: 'Asha', score: 512, coins: 20, distanceM: 211.7, punched: 3, fights: 1, banknotes: 4, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString() },
-    { player: 'Ravi, Jr', score: 90, coins: 2, distanceM: 50, punched: 0, fights: 0, banknotes: 0, endedAt: new Date(2026, 11, 10, 9, 20, 1).toISOString() },
+    { player: 'Asha', score: 512, coins: 20, distanceM: 211.7, punched: 3, fights: 1, banknotes: 4, level: 3, champion: false, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString() },
+    { player: 'Ravi, Jr', score: 90, coins: 2, distanceM: 50, punched: 0, fights: 0, banknotes: 0, level: 20, champion: true, endedAt: new Date(2026, 11, 10, 9, 20, 1).toISOString() },
   ],
 });
 
@@ -64,7 +65,7 @@ test('save: csvEscape quotes commas/quotes/newlines and defuses formulas', () =>
 });
 
 test('save: a run becomes one row in local date/time', () => {
-  eq(runToRow('20261210-090000', session().runs[0]), '2026-12-10,09:15:30,20261210-090000,Asha,512,20,211,3,1,4');
+  eq(runToRow('20261210-090000', session().runs[0]), '2026-12-10,09:15:30,20261210-090000,Asha,512,20,211,3,1,4,3,');
 });
 
 test('save: appendCsv writes the header once', () => {
@@ -156,7 +157,7 @@ test('save: parseCsv reads back exactly what appendCsv wrote, tricky names inclu
   eq(runs.map((r) => r.player), ['Asha', 'Ravi, Jr', '=SUM(A1)', 'Say "hi"']);
   eq(runs[0], {
     sessionId: '20261210-090000', player: 'Asha', score: 512, coins: 20, distanceM: 211,
-    punched: 3, fights: 1, banknotes: 4, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString(),
+    punched: 3, fights: 1, banknotes: 4, level: 3, champion: false, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString(),
   });
 });
 
@@ -209,4 +210,26 @@ test('save: loadSavedRuns handles no folder, no file, refused permission and uns
   eq(await loadSavedRuns(deps({ getStoredDir: async () => refused }), { ask: true }), { status: 'needs-permission', runs: [] });
   const broken = { queryPermission: async () => { throw new Error('stale handle'); } };
   eq(await loadSavedRuns(deps({ getStoredDir: async () => broken })), { status: 'none', runs: [] });
+});
+
+test('save: the champion column says yes for a victory', () => {
+  eq(runToRow('s', session().runs[1]).split(',').slice(-2), ['20', 'yes']);
+});
+
+test('save: an old 10-column file still loads, with level and champion blank', () => {
+  const old = `${LEGACY}\n2026-12-09,20:00:00,s0,Asha,900,30,400,5,2,6\n`;
+  const [r] = parseCsv(old);
+  eq([r.player, r.score, r.level, r.champion], ['Asha', 900, null, false]);
+  eq(LEGACY_HEADER.join(','), LEGACY);
+});
+
+test('save: saving into an old file swaps in the new header once and keeps every old row', () => {
+  for (const nl of ['\n', '\r\n']) {
+    const old = `${LEGACY}${nl}2026-12-09,20:00:00,s0,Asha,900,30,400,5,2,6${nl}`;
+    const text = appendCsv(old, session());
+    assert(text.startsWith(`${HEADER}${nl}`), `new header first (${JSON.stringify(nl)})`);
+    eq(text.split(LEGACY).length - 1, 1, 'the old header text appears only inside the new one');
+    eq(parseCsv(text).map((r) => r.player), ['Asha', 'Asha', 'Ravi, Jr']);
+  }
+  eq(appendCsv(LEGACY, session()).split('\n')[0], HEADER, 'a header-only old file');
 });

@@ -101,3 +101,8 @@ export function addToAllTime(storage, session) {
   storage.setItem(ALL_TIME_KEY, JSON.stringify(list));
   return list;
 }
+
+// One leaderboard row: rank, player (👑 for runs that beat the boss), score, level, coins, distance.
+export function boardRow(r, i) {
+  return [i + 1, `${r.champion ? '👑 ' : ''}${r.player}`, r.score, r.level ?? '–', r.coins, `${Math.floor(r.distanceM)} m`];
+}

@@ -1,8 +1,9 @@
 export const FILE_NAME = 'pip-runner-highscores.csv';
-export const CSV_HEADER = [
+export const LEGACY_HEADER = [
   'date', 'time', 'session_id', 'player', 'score', 'coins',
   'distance_m', 'obstacles_punched', 'fights_survived', 'banknotes',
 ];
+export const CSV_HEADER = [...LEGACY_HEADER, 'level', 'champion'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -19,11 +20,19 @@ export function runToRow(sessionId, run) {
   return [
     localDate(d), localTime(d), sessionId, run.player, run.score, run.coins,
     Math.floor(run.distanceM), run.punched, run.fights, run.banknotes,
+    run.level ?? '', run.champion ? 'yes' : '',
   ].map(csvEscape).join(',');
 }
 
+// A file from before levels starts with the 10-column header: swap in the new one, keep every row.
+function upgradeHeader(text) {
+  const nl = text.search(/\r?\n/);
+  const first = nl === -1 ? text : text.slice(0, nl);
+  return first.trim() === LEGACY_HEADER.join(',') ? CSV_HEADER.join(',') + (nl === -1 ? '' : text.slice(nl)) : text;
+}
+
 export function appendCsv(existing, session) {
-  const text = existing ?? '';
+  const text = upgradeHeader(existing ?? '');
   const base = text.trim() === '' ? `${CSV_HEADER.join(',')}\n` : (text.endsWith('\n') ? text : `${text}\n`);
   return base + session.runs.map((r) => `${runToRow(session.id, r)}\n`).join('');
 }
@@ -54,7 +63,7 @@ const unDefuse = (s) => (/^'[=+\-@]/.test(s) ? s.slice(1) : s);
 export function parseCsv(text) {
   const runs = [];
   for (const f of csvRows(String(text ?? ''))) {
-    if (f.length < CSV_HEADER.length || f[0] === 'date') continue;
+    if (f.length < LEGACY_HEADER.length || f[0] === 'date') continue;
     const [date, time, sessionId, player, ...rest] = f;
     const nums = rest.slice(0, 6).map(Number);
     const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -62,7 +71,8 @@ export function parseCsv(text) {
     if (!dm || !tm || nums.some((n) => !Number.isFinite(n))) continue;
     const [score, coins, distanceM, punched, fights, banknotes] = nums;
     const endedAt = new Date(+dm[1], dm[2] - 1, +dm[3], +tm[1], +tm[2], +tm[3]).toISOString();
-    runs.push({ sessionId, player: unDefuse(player), score, coins, distanceM, punched, fights, banknotes, endedAt });
+    const level = f[10] !== undefined && f[10] !== '' && Number.isFinite(Number(f[10])) ? Number(f[10]) : null;
+    runs.push({ sessionId, player: unDefuse(player), score, coins, distanceM, punched, fights, banknotes, level, champion: f[11] === 'yes', endedAt });
   }
   return runs;
 }
