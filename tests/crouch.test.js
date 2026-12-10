@@ -82,3 +82,24 @@ test('crouch: a crouched Pip keeps riding a bobbing log', () => {
   }
   eq(st.pip.h, CROUCH_H);
 });
+
+test('crouch: a crouched Pip keeps riding a drifting sky cloud', () => {
+  const { r, st } = setUp();
+  st.world.doors = [{ x: st.scrollX + st.pip.x + st.speed, y: 0, w: 48, h: 540, used: false }];
+  step(r);
+  assert(st.bonus, 'in the sky stage');
+  const b = st.bonus;
+  const baseY = GROUND_Y - 130;
+  const cloud = { x: b.x + st.pip.x - 100, y: baseY, w: 5000, h: 16, drift: true, baseY, phase: 0 };
+  b.clouds.push(cloud);
+  st.pip.y = cloud.y - st.pip.h; st.pip.vy = 0; st.pip.onGround = true;
+  r.input.press('crouch');
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < 60; i++) {
+    step(r);
+    lo = Math.min(lo, cloud.y); hi = Math.max(hi, cloud.y);
+    assert(st.pip.onGround && st.pip.h === CROUCH_H, `frame ${i}: not crouched on the cloud`);
+    assert(Math.abs(st.pip.y + st.pip.h - cloud.y) < 0.6, `frame ${i}: feet off the cloud`);
+  }
+  assert(hi - lo > 5, 'the cloud really drifted');
+});

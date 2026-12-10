@@ -68,6 +68,8 @@ body.touch #touch { display: block; }
 .tbtn.walk { bottom: 1.5%; width: clamp(56px, 11vw, 92px); height: clamp(38px, 11vh, 60px); aspect-ratio: auto; border-radius: 14px; font-size: clamp(16px, 3vw, 24px); }
 #t-left { left: 2%; }
 #t-right { left: calc(3.5% + clamp(56px, 11vw, 92px)); }
+/* Crouch: a pill in the ground strip, just right of the walk pad, clear of Jump */
+#t-crouch { left: calc(5% + 2 * clamp(56px, 11vw, 92px)); }
 #t-action { right: 3%; background: rgba(242, 140, 40, 0.6); color: #ffffff; }
 #t-action.fire { background: rgba(229, 57, 80, 0.6); }
 #t-shield { right: 3%; bottom: calc(6% + clamp(64px, 14vw, 110px)); background: rgba(74, 144, 255, 0.6); color: #ffffff; }
