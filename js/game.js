@@ -3,7 +3,7 @@ import { createBody, startJump, stepBody, aabb, punchBox, stomps } from './physi
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
-import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY } from './fight.js';
+import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
@@ -570,8 +570,10 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function throwShot(kind) {
     const ab = appleBox(s.apple, s.pip.x);
-    if (kind === 'blob') s.shots.push(createBlob(ab));
-    else s.shots.push(createBottle(ab, s.pip.x + s.pip.w / 2 + randInt(s.rng, -20, 20)));
+    const at = s.pip.x + s.pip.w / 2;
+    if (kind === 'blob') s.shots.push(createBlob(ab, s.apple.cfg.blobSpeed));
+    else if (kind === 'bottle2') s.shots.push(createBottle(ab, at), createBottle(ab, at + BOTTLE2_AHEAD));
+    else s.shots.push(createBottle(ab, at + randInt(s.rng, -20, 20)));
     sfx.appleShot();
   }
 
@@ -589,7 +591,7 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const sh of s.shots) {
       if (sh.dead) continue; // popped by a bullet this frame
       if (sh.kind === 'blob') {
-        sh.x -= BLOB_SPEED;
+        sh.x -= sh.vx ?? BLOB_SPEED;
         if (shield && aabb(shield, sh)) block(sh);
         else if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#2ecc71'); hurtByApple(); }
         continue;

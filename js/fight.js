@@ -12,11 +12,18 @@ export function createAttacks(rng, cfg) {
 
 // What Apple throws next. Each entry waits `wait` frames after the one before it.
 export const BURST_GAP = 12;
+export const BOTTLE2_AHEAD = 60; // a double bottle attack also lands this far ahead of Pip
 
+// cfg.burst: blobs in a burst (default 2). cfg.bottles2: chance a bottle attack throws two (default 0).
 export function planAttack(cfg, rng) {
   const kinds = cfg.mixed === 'burst' ? ['blob', 'burst'] : cfg.mixed ? ['blob', 'burst', 'bottle'] : ['blob'];
   const kind = kinds[randInt(rng, 0, kinds.length - 1)];
-  if (kind === 'burst') return [{ kind: 'blob', wait: cfg.warn }, { kind: 'blob', wait: BURST_GAP }];
+  if (kind === 'burst') {
+    const plan = [{ kind: 'blob', wait: cfg.warn }];
+    for (let i = 1; i < (cfg.burst ?? 2); i++) plan.push({ kind: 'blob', wait: BURST_GAP });
+    return plan;
+  }
+  if (kind === 'bottle' && cfg.bottles2 && rng() < cfg.bottles2) return [{ kind: 'bottle2', wait: cfg.warn }];
   return [{ kind, wait: cfg.warn }];
 }
 
@@ -39,9 +46,9 @@ export function attackStep(atk, cfg, rng) {
   return out;
 }
 
-// A poison blob leaves Apple's carpet and rolls left along the ground, low enough to jump.
-export function createBlob(appleBox) {
-  return { kind: 'blob', x: appleBox.x - BLOB_W, y: GROUND_Y - BLOB_H - 10, w: BLOB_W, h: BLOB_H };
+// A poison blob leaves Apple's carpet and rolls left along the ground at `speed`, low enough to jump.
+export function createBlob(appleBox, speed = BLOB_SPEED) {
+  return { kind: 'blob', x: appleBox.x - BLOB_W, y: GROUND_Y - BLOB_H - 10, w: BLOB_W, h: BLOB_H, vx: speed };
 }
 
 // The bubble in front of and above Pip while he holds the shield.

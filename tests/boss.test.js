@@ -15,7 +15,10 @@ test('boss: phase 1 rapid blobs, phase 2 adds bursts, phase 3 everything', () =>
   const rng = mulberry32(1);
   const kinds = (ph) => {
     const seen = new Set();
-    for (let i = 0; i < 300; i++) { const p = planAttack(bossCfg(ph), rng); seen.add(p.length === 2 ? 'burst' : p[0].kind); }
+    for (let i = 0; i < 300; i++) {
+      const p = planAttack(bossCfg(ph), rng);
+      seen.add(p.length > 1 ? 'burst' : p[0].kind === 'bottle2' ? 'bottle' : p[0].kind);
+    }
     return [...seen].sort();
   };
   eq(kinds(1), ['blob']);

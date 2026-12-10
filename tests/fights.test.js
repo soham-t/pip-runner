@@ -3,7 +3,7 @@ import { mulberry32 } from '../js/rng.js';
 import { levelSpec, fightAtM, LEVEL_M, bossCfg } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
 import { GROUND_Y, PX_PER_M, H } from '../js/constants.js';
-import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY } from '../js/fight.js';
+import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, createBlob, BOTTLE2_AHEAD } from '../js/fight.js';
 import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
 
@@ -377,4 +377,50 @@ test('fights: each fight starts with the Blaster again', () => {
   eq([st.fight, st.gun, st.capsules.length], ['none', 0, 0]);
   fightAt(r, 8);
   eq(st.gun, 0);
+});
+
+test('fights: a burst is cfg.burst blobs, 12 frames apart', () => {
+  const rng = mulberry32(7);
+  let bursts = 0;
+  for (let i = 0; i < 200; i++) {
+    const p = planAttack({ ...CFG, mixed: 'burst', burst: 3 }, rng);
+    if (p.length === 1) continue;
+    bursts++;
+    eq(p.map((q) => q.kind), ['blob', 'blob', 'blob']);
+    eq(p.slice(1).map((q) => q.wait), [BURST_GAP, BURST_GAP]);
+  }
+  assert(bursts > 50, `only ${bursts} bursts`);
+  const two = planAttack({ ...CFG, mixed: 'burst' }, mulberry32(3));
+  assert(two.length <= 2, 'bursts stay at 2 blobs by default');
+});
+
+test('fights: with bottles2, a bottle attack can throw two: at Pip and 60 px ahead', () => {
+  const rng = mulberry32(8);
+  let doubles = 0;
+  for (let i = 0; i < 300; i++) {
+    const p = planAttack({ ...CFG, mixed: true, bottles2: 1 }, rng);
+    assert(p[0].kind !== 'bottle', 'with bottles2 = 1 there are no single bottles');
+    if (p[0].kind === 'bottle2') doubles++;
+  }
+  assert(doubles > 50, `only ${doubles} double bottles`);
+  const { r, a, st } = duelAt(13);
+  a.atk.cd = 1e9;
+  a.atk.queue = [{ kind: 'bottle2', wait: 1 }];
+  a.atk.aiming = true;
+  step(r);
+  const bottles = st.shots.filter((sh) => sh.kind === 'bottle');
+  eq(bottles.length, 2);
+  eq(bottles[0].tx, st.pip.x + st.pip.w / 2);
+  eq(bottles[1].tx - bottles[0].tx, BOTTLE2_AHEAD);
+});
+
+test('fights: blobs roll at their own speed (cfg.blobSpeed)', () => {
+  eq(createBlob({ x: 600, y: 360, w: 44, h: 80 }).vx, BLOB_SPEED);
+  const { r, a, st } = duelAt(5);
+  a.cfg = { ...a.cfg, blobSpeed: 9 };
+  a.atk.cd = 1;
+  for (let i = 0; i < 40 && !st.shots.length; i++) step(r);
+  const x = st.shots[0].x;
+  step(r);
+  eq(st.shots[0].x, x - 9);
 });
