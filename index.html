@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1724">
+  <meta name="description" content="Pip Runner — chase Apple, punch walls, jump spikes, grab coins.">
+  <title>Pip Runner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2314a3a8'/%3E%3Ccircle cx='8' cy='9' r='4' fill='%23ffcc33'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game" width="960" height="540" aria-label="Pip Runner game"></canvas>
+
+    <section id="screen-name" class="overlay hidden">
+      <div class="panel">
+        <h1>Pip Runner</h1>
+        <p class="tag">Apple stole the briefcase. Chase him down!</p>
+        <label for="player-name">Player name</label>
+        <input id="player-name" maxlength="16" autocomplete="off" placeholder="Your name">
+        <button id="btn-play" class="primary">Play</button>
+        <ul class="controls">
+          <li><b>Jump:</b> Space / ↑ (hold to jump higher)</li>
+          <li><b>Punch / Fire:</b> X</li>
+          <li><b>Pause:</b> P &nbsp;·&nbsp; <b>Mute:</b> M</li>
+        </ul>
+        <p class="session-info" id="session-info"></p>
+      </div>
+    </section>
+
+    <section id="screen-over" class="overlay hidden">
+      <div class="panel wide">
+        <h2 id="over-title">Game over</h2>
+        <p id="over-detail"></p>
+        <table class="board">
+          <thead><tr><th>#</th><th>Player</th><th>Score</th><th>Coins</th><th>Distance</th></tr></thead>
+          <tbody id="board-body"></tbody>
+        </table>
+        <div class="row">
+          <button id="btn-again" class="primary">Play again</button>
+          <button id="btn-switch">Switch player</button>
+          <button id="btn-end">End session &amp; save</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="dialog-folder" class="overlay hidden">
+      <div class="panel">
+        <h2>Save high scores</h2>
+        <p>Pick your <b>Downloads</b> folder once, so Pip Runner can keep all your high scores in one file: <code>pip-runner-highscores.csv</code>.</p>
+        <p class="small">Your browser will ask you to confirm. Pip Runner can only see the folder you choose.</p>
+        <div class="row">
+          <button id="btn-pick" class="primary">Choose folder</button>
+          <button id="btn-justdl">Just download a file</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="dialog-recover" class="overlay hidden">
+      <div class="panel">
+        <h2>Unsaved session found</h2>
+        <p id="recover-detail"></p>
+        <div class="row">
+          <button id="btn-recover-save" class="primary">Save it now</button>
+          <button id="btn-recover-continue">Continue that session</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="touch" aria-hidden="true">
+      <button id="t-jump" class="tbtn">Jump</button>
+      <button id="t-action" class="tbtn">Punch</button>
+      <button id="t-pause" class="tbtn">❚❚</button>
+    </div>
+    <div id="toast" role="status" class="hidden"></div>
+  </main>
+  <div id="rotate-hint">Turn your phone sideways for a bigger view ↻</div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

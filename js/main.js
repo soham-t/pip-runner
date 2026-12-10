@@ -1,0 +1,214 @@
+import { createInput, bindKeyboard, bindTouchButton } from './input.js';
+import { startLoop } from './loop.js';
+import { createGame } from './game.js';
+import {
+  createSession, addRun, leaderboard, sanitizeName,
+  saveSessionToStorage, loadSessionFromStorage, clearSessionStorage,
+} from './scores.js';
+import { saveSession, browserDeps, singleFlight } from './save.js';
+import { unlockAudio, setMuted, isMuted } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const LAST_NAME_KEY = 'pip-runner:lastName';
+const store = safeStorage();
+
+const canvas = $('game');
+const input = createInput();
+bindKeyboard(input);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+document.body.classList.toggle('touch', isTouch);
+bindTouchButton(input, $('t-jump'), 'jump');
+bindTouchButton(input, $('t-action'), 'action');
+$('t-pause').addEventListener('click', togglePause);
+
+let session = createSession();
+let player = sanitizeName(store.getItem(LAST_NAME_KEY));
+let lastRun = null;
+let showingFire = false;
+
+const game = createGame(canvas.getContext('2d'), input, { onGameOver });
+if (new URLSearchParams(location.search).has('debug')) window.pip = { game, session: () => session };
+
+startLoop(() => {
+  if (input.consume('pause')) togglePause();
+  if (input.consume('mute')) { setMuted(!isMuted()); toast(isMuted() ? 'Sound off' : 'Sound on', 1500); }
+  game.update();
+  const fighting = game.isFighting();
+  if (fighting !== showingFire) {
+    showingFire = fighting;
+    $('t-action').textContent = fighting ? 'Fire' : 'Punch';
+    $('t-action').classList.toggle('fire', fighting);
+  }
+}, () => game.render());
+
+// ---------- helpers ----------
+function safeStorage() {
+  try {
+    const k = '__pip_runner_test__';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return localStorage;
+  } catch {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  }
+}
+
+function show(id) {
+  document.querySelectorAll('.overlay').forEach((el) => el.classList.toggle('hidden', el.id !== id));
+}
+
+function visibleOverlay() {
+  return [...document.querySelectorAll('.overlay')].find((el) => !el.classList.contains('hidden'))?.id ?? null;
+}
+
+let toastTimer = 0;
+function toast(msg, ms = 3500) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function togglePause() {
+  if (game.phase !== 'run') return;
+  game.paused = !game.paused;
+  input.clear();
+}
+
+// ---------- screens ----------
+function openNameScreen() {
+  $('player-name').value = store.getItem(LAST_NAME_KEY) || '';
+  const n = session.runs.length;
+  $('session-info').textContent = n
+    ? `This session: ${plural(n, 'run')} so far. Save from the game-over screen.`
+    : 'A new session starts now. Scores are saved when you end the session.';
+  show('screen-name');
+  if (!isTouch) $('player-name').focus();
+}
+
+function beginRun() {
+  unlockAudio();
+  show(null);
+  input.clear();
+  document.activeElement?.blur?.();
+  game.start(player);
+}
+
+function startFromNameScreen() {
+  player = sanitizeName($('player-name').value);
+  store.setItem(LAST_NAME_KEY, player);
+  beginRun();
+}
+
+function onGameOver(run, cause) {
+  addRun(session, run);
+  lastRun = session.runs[session.runs.length - 1];
+  saveSessionToStorage(store, session);
+  $('over-title').textContent = cause === 'apple' ? 'Apple got you!' : 'Game over';
+  $('over-detail').textContent = `${lastRun.player} scored ${lastRun.score} · ${plural(lastRun.coins, 'coin')} · `
+    + `${Math.floor(lastRun.distanceM)} m · ${lastRun.punched} punched · ${plural(lastRun.fights, 'Apple fight')} survived`;
+  renderBoard();
+  show('screen-over');
+  $('btn-again').focus();
+}
+
+function renderBoard() {
+  const body = $('board-body');
+  body.replaceChildren();
+  leaderboard(session).forEach((r, i) => {
+    const tr = document.createElement('tr');
+    if (lastRun && r.endedAt === lastRun.endedAt && r.player === lastRun.player) tr.className = 'current';
+    [i + 1, r.player, r.score, r.coins, `${Math.floor(r.distanceM)} m`].forEach((v, col) => {
+      const td = document.createElement('td');
+      td.textContent = String(v);
+      if (col === 1 && r.isPlayerBest) td.className = 'best';
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+}
+
+// ---------- saving ----------
+function explainFolderPick() {
+  return new Promise((resolve) => {
+    const prev = visibleOverlay();
+    show('dialog-folder');
+    const done = (ok) => {
+      $('btn-pick').onclick = null;
+      $('btn-justdl').onclick = null;
+      show(prev);
+      resolve(ok);
+    };
+    $('btn-pick').onclick = () => done(true);
+    $('btn-justdl').onclick = () => done(false);
+  });
+}
+
+function describe(result) {
+  if (result.method === 'file') return `Saved ${plural(result.count, 'run')} to ${result.filename} in your chosen folder.`;
+  if (result.method === 'download') return `Downloaded ${result.filename} (${plural(result.count, 'run')}) to your Downloads folder.`;
+  return 'Nothing to save yet.';
+}
+
+const persist = singleFlight(async (target) => {
+  const result = await saveSession(target, browserDeps(explainFolderPick));
+  toast(describe(result), 5000);
+  return result;
+});
+
+async function endSession() {
+  $('btn-end').disabled = true;
+  try {
+    await persist(session);
+    clearSessionStorage(store);
+    session = createSession();
+    lastRun = null;
+    openNameScreen();
+  } catch (err) {
+    console.error(err);
+    toast('Could not save. Your scores are kept, so please try again.', 5000);
+  } finally {
+    $('btn-end').disabled = false;
+  }
+}
+
+// ---------- wiring ----------
+$('btn-play').addEventListener('click', startFromNameScreen);
+$('player-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') startFromNameScreen(); });
+$('btn-again').addEventListener('click', beginRun);
+$('btn-switch').addEventListener('click', openNameScreen);
+$('btn-end').addEventListener('click', endSession);
+window.addEventListener('keydown', () => { if (game.phase === 'intro') game.skipIntro(); });
+canvas.addEventListener('pointerdown', () => { if (game.phase === 'intro') game.skipIntro(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.phase === 'run' && !game.paused) togglePause();
+});
+
+function boot() {
+  const stored = loadSessionFromStorage(store);
+  if (!stored || !stored.runs.length) { openNameScreen(); return; }
+  const n = stored.runs.length;
+  $('recover-detail').textContent = `${plural(n, 'run')} from ${new Date(stored.startedAt).toLocaleString()} `
+    + `${n === 1 ? "hasn't" : "haven't"} been saved yet.`;
+  show('dialog-recover');
+  $('btn-recover-save').onclick = async () => {
+    $('btn-recover-save').disabled = true;
+    try {
+      await persist(stored);
+      clearSessionStorage(store);
+      openNameScreen();
+    } catch (err) {
+      console.error(err);
+      toast('Could not save. Please try again.', 5000);
+    } finally {
+      $('btn-recover-save').disabled = false;
+    }
+  };
+  $('btn-recover-continue').onclick = () => { session = stored; openNameScreen(); };
+}
+
+boot();
