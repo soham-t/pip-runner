@@ -19,7 +19,7 @@ if (what === 'course' || what === 'all') {
   const sk = lostBy(skilled);
   const rx = lostBy(relaxed);
   for (let n = 1; n <= 20; n++) {
-    console.log(`L${String(n).padStart(2)}  skilled lives lost ${String(sk[n]).padStart(2)}   relaxed lives lost ${String(rx[n]).padStart(2)}`);
+    console.log(`L${String(n).padStart(2)}  skilled lives lost ${String(sk[n]).padStart(2)}   relaxed lives lost ${String(rx[n]).padStart(2)}   flyers ${levelSpec(n).course.flyerShare}`);
   }
   console.log(`skilled hits: ${JSON.stringify(skilled.map((run) => run.hits))}`);
   console.log(`relaxed died at levels: ${relaxed.map((run) => run.diedAt ?? '-').join(' ')}`);

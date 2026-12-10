@@ -5,10 +5,11 @@ import { test, assert } from './harness.js';
 import { headless } from './headless.js';
 import { createInput } from '../js/input.js';
 import { mulberry32, randInt } from '../js/rng.js';
-import { createBody, startJump, stepBody, aabb } from '../js/physics.js';
-import { supportsAt } from '../js/world.js';
+import { createBody, startJump, stepBody, aabb, setSize, ledgeContact } from '../js/physics.js';
+import { stepFlyer, makeFlyer, DUCK, FLYER_VX } from '../js/flyers.js';
+import { supportsAt, PUNCH_FRAMES } from '../js/world.js';
 import { faceHit, bobFloats } from '../js/terrain.js';
-import { W, H, PUNCH_REACH, PX_PER_M, PIP_MIN_X, PIP_WALK } from '../js/constants.js';
+import { W, H, PUNCH_REACH, PX_PER_M, PIP_MIN_X, PIP_WALK, PIP_H, CROUCH_H, HEAD_TOP, PUNCH_COOLDOWN_MS, FRAME_MS } from '../js/constants.js';
 import { LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
 
 export const SKILLED = { react: 8, jitter: 0 };
@@ -20,6 +21,10 @@ const MAX_WAIT = 45; // latest jump moment the planner tries, in frames from now
 const HOLDS = [14, 6, 1]; // full jump first, then shorter hops
 const REPLAN = 8; // an uncommitted plan is thought through again at least this often (frames)
 const ROOM = [6, 2, 0]; // frames on top of its reaction time it would like on the ground after a landing, most first
+const CROUCH_LEAD = 4; // frames before a head-band flyer reaches Pip's front that the robot crouches
+const BACK = { now: -1, air: -1, land: -1 }; // walk back the whole time: how it dodges a falling rock
+const SPEED_EASE = 180; // frames js/game.js takes to ramp the scroll up to a new level's speed
+const PUNCH_CD = Math.round(PUNCH_COOLDOWN_MS / FRAME_MS) + 1; // frames from one punch press to the next the robot can make
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
 
 // Steering, chosen with the jump: while it waits to jump (now), in the air, and once landed, the
@@ -31,6 +36,12 @@ const STEERS = [[0, 0, 0], [0, 0, -1], [0, -1, 0], [0, -1, -1], [-1, 0, 0], [-1,
 const RUN = STEERS[0];
 const HOME_X = 300; // the robot's spot: forward enough to hold back on floats, back enough to see ahead
 const HOME = { now: 1, air: 1, land: 1 }; // walk right, back to that spot
+
+// A bird or a low swooper is over, or about to be over, Pip's box at world x `left`.
+function headThreat(flyers, left, w, speed) {
+  return flyers.some((o) => o.alive && DUCK.has(o.type) && o.y + o.h > HEAD_TOP
+    && o.x < left + w + (speed + FLYER_VX) * CROUCH_LEAD && o.x + o.w > left - 4);
+}
 
 // Pip's x after one frame of steering, as the game walks him; walking right stops at the robot's spot.
 function walkTo(x, dir) {
@@ -46,7 +57,10 @@ function onScreen(st) {
   const edge = st.scrollX + W;
   const cut = (list) => list.filter((o) => o.x < edge).map((o) => ({ ...o, w: Math.min(o.w, edge - o.x) }));
   const obstacles = st.world.obstacles.filter((o) => o.x < edge);
-  return { gaps: cut(st.world.gaps), steps: cut(st.world.steps), platforms: cut(st.world.platforms), obstacles };
+  return {
+    gaps: cut(st.world.gaps), steps: cut(st.world.steps), platforms: cut(st.world.platforms), obstacles,
+    flyers: obstacles.filter((o) => o.flyer).map((o) => ({ ...o })),
+  };
 }
 
 // A fingerprint of what is on screen ahead of Pip: how many starts and far ends of gaps, steps,
@@ -67,35 +81,80 @@ function sight(st) {
 // it is held. With mustPass >= 0, the run ends when that jump lands, and counts as safe only if it
 // lands after frame mustPass (past the danger); with `after` > 0 Pip must then also still be on the
 // ground, untouched, that many frames after landing (time to react before the next jump). steer:
-// how Pip walks before the jump, in the air and after landing (see STEERS). Floats bob as in the
-// game. Only what is on screen now counts (see onScreen): past the right edge the robot assumes
-// flat, empty ground. Walls and Grumbles are left out: the robot punches them. Returns the frame on
-// which Pip leaves the ground he falls from, runs into a step face, touches a hazard or has no
-// ground to jump from, else Infinity.
-export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer = RUN) {
+// how Pip walks before the jump, in the air and after landing (see STEERS). duck: the robot crouches
+// under birds and swoopers while on the ground, from frame duck.from on and duck.react frames after
+// any landing (duck.crouching: it is down already). duck.punch: the first frame it may punch (its
+// reaction time and the punch cooldown). It punches walls and Grumbles as it does in play, only when
+// free to act (react frames after a landing, punch or crouch), so landing too close to one is a hit.
+// Floats bob, flyers move and the scroll speeds up as in the game; brick ledges are solid. Only
+// what is on screen now counts (see onScreen): past the right edge the robot assumes flat, empty
+// ground. Returns the frame on which Pip leaves the ground he falls from, runs into a step or ledge
+// face, touches a hazard or has no ground to jump from, else Infinity.
+export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer = RUN, duck = { from: 0, react: 0 }) {
   const w = onScreen(st);
   const b = createBody(0, st.pip.y, st.pip.w, st.pip.h);
   Object.assign(b, { vy: st.pip.vy, onGround: st.pip.onGround, holdFrames: st.pip.holdFrames });
-  const still = w.obstacles.filter((o) => o.alive && !o.punchable && o.type !== 'barrel');
+  const still = w.obstacles.filter((o) => o.alive && !o.punchable && !o.flyer && o.type !== 'barrel');
   const barrels = w.obstacles.filter((o) => o.alive && o.type === 'barrel').map((o) => ({ o, x: o.x, active: o.active }));
+  const ledges = w.platforms.filter((q) => q.solid);
+  const punchable = w.obstacles.filter((o) => o.alive && o.punchable && !o.flyer).map((o) => ({ ...o }));
   let scroll = st.scrollX;
+  let speed = st.speed;
+  let speedT = st.speedT;
   let px = st.pip.x;
   let phase = 'now';
   let landed = Infinity; // the frame the jump landed past the danger
   let airFrom = b.onGround ? Infinity : 0; // the frame Pip last left the ground
+  let duckFrom = duck.from;
+  let punchFrom = duck.punch ?? 0;
+  let fist = 0; // frames the punch has left
+  let crouched = !!duck.crouching;
   for (let f = 0; f < frames; f++) {
-    scroll += st.speed;
+    const front = scroll + px + b.w; // what the robot sees before this frame, as in courseRobot
+    if (f >= punchFrom && punchable.some((o) => o.alive && o.x - front <= PUNCH_REACH + speed * 2 && o.x + o.w > front)) {
+      fist = PUNCH_FRAMES;
+      punchFrom = f + Math.max(duck.react, PUNCH_CD);
+      duckFrom = Math.max(duckFrom, f + duck.react);
+    }
+    if (speedT < SPEED_EASE) speed = st.speedFrom + (st.speedTo - st.speedFrom) * (++speedT / SPEED_EASE); // as the game eases it
+    else speed = st.speedTo;
+    scroll += speed;
     if (f === wait && startJump(b)) phase = 'air';
     px = walkTo(px, steer[phase]);
     const left = scroll + px;
     if (faceHit(w, left, left + b.w, b.y + b.h) !== null) return f;
     bobFloats(w, st.clock + f + 1, b, left);
+    const prev = { x: left - speed, y: b.y, w: b.w, h: b.h };
+    const wasGround = b.onGround;
     stepBody(b, f >= wait && f < wait + hold, supportsAt(w, left, left + b.w));
+    if (b.onGround && !wasGround) {
+      duckFrom = Math.max(duckFrom, f + duck.react);
+      punchFrom = Math.max(punchFrom, f + duck.react);
+    }
+    for (const o of w.flyers) if (o.alive) stepFlyer(o, scroll, left + b.w / 2, speed);
+    const threat = b.onGround && headThreat(w.flyers, left, b.w, speed);
+    if (threat && !crouched && f >= duckFrom) { // a crouch is a reaction too: nothing else for react frames
+      crouched = true;
+      duckFrom = f + duck.react;
+      punchFrom = Math.max(punchFrom, f + duck.react);
+    } else if (!threat) crouched = false;
+    const h = crouched ? CROUCH_H : PIP_H;
+    if (b.h !== h) setSize(b, b.w, h);
+    const { bonk, face } = ledgeContact(ledges, prev, { x: left, y: b.y, w: b.w, h: b.h });
+    if (face) return f;
+    if (bonk) { b.y = bonk.y + bonk.h; b.vy = 0; b.holdFrames = 99; }
     if (b.onGround) airFrom = Infinity;
     else if (airFrom === Infinity) airFrom = f;
     if (b.y > H) return airFrom;
     const me = shrink({ x: left, y: b.y, w: b.w, h: b.h }, 4);
     for (const o of still) if (aabb(me, shrink(o, 4))) return f;
+    for (const o of w.flyers) if (o.alive && aabb(me, shrink(o, 4))) return f;
+    if (fist > 0) {
+      fist--;
+      const box = { x: left + b.w, y: b.y + 8, w: PUNCH_REACH, h: b.h - 16 };
+      for (const o of punchable) if (o.alive && aabb(box, o)) o.alive = false;
+    }
+    for (const o of punchable) if (o.alive && aabb(me, shrink(o, 4))) return f;
     for (const q of barrels) { // barrels roll toward Pip once they are on screen, as in the game
       if (q.x - scroll < W + 20) q.active = true;
       if (q.active) q.x += q.o.vx;
@@ -119,11 +178,11 @@ export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer
 // its reaction time plus ROOM frames of ground after it, with the least steering that gets it
 // (walking back to its spot if it can), and only then settles for any safe landing. With nothing
 // safe, jump now and hope.
-function planJump(st, react) {
+function planJump(st, react, duck) {
   const steers = walkTo(st.pip.x, 1) > st.pip.x ? [HOME, ...STEERS] : STEERS;
   const dangers = new Map();
   for (const { now } of steers) {
-    if (!dangers.has(now)) dangers.set(now, simulate(st, Infinity, 0, 2 * LOOK, -1, 0, { now, air: now, land: now }));
+    if (!dangers.has(now)) dangers.set(now, simulate(st, Infinity, 0, 2 * LOOK, -1, 0, { now, air: now, land: now }, duck));
   }
   for (const after of [...ROOM.map((n) => react + n), 0]) {
     for (const steer of steers) {
@@ -134,7 +193,7 @@ function planJump(st, react) {
         let first = -1;
         let end = -1;
         for (let k = 0; k <= last; k++) {
-          const ok = simulate(st, k, hold, k + 90 + after, danger, after, steer) === Infinity;
+          const ok = simulate(st, k, hold, k + 90 + after, danger, after, steer, duck) === Infinity;
           if (ok) { if (first < 0) first = k; end = k; } else if (first >= 0) break;
         }
         if (first >= 0) return { wait: Math.floor((first + end) / 2), hold, steer };
@@ -156,7 +215,12 @@ export function courseRobot(r, who, seed) {
   let steer = RUN;
   let phase = 'now';
   let wasGround = st.pip.onGround;
+  let crouching = false;
+  let seen = null; // what was on screen when it jumped, while it walks home in the air
+  let noticed = Infinity; // when something new came on screen during that jump
+  let frame = 0;
   return () => {
+    frame++;
     const p = st.pip;
     if (p.onGround && !wasGround) { // just landed: needs a moment, and plans afresh after it
       busy = who.react;
@@ -169,21 +233,29 @@ export function courseRobot(r, who, seed) {
     if (quiet > 0) quiet--;
     r.input.release('action');
     const front = st.scrollX + p.x + p.w;
-    if (busy === 0 && st.punchCd === 0 && st.world.obstacles.some((o) => o.alive && o.punchable
+    if (busy === 0 && st.punchCd === 0 && st.world.obstacles.some((o) => o.alive && o.punchable && !o.flyer
       && o.x - front <= PUNCH_REACH + st.speed * 2 && o.x + o.w > front)) {
       r.input.press('action');
       busy = who.react;
       plan = null; // a punch takes its reaction time too: plan the jump again after it
     }
+    const duck = { from: crouching ? 0 : busy, react: who.react, punch: Math.max(busy, st.punchCd), crouching };
+    const threat = p.onGround && headThreat(st.world.obstacles.filter((o) => o.flyer), st.scrollX + p.x, p.w, st.speed);
+    // A crouch is a reaction like a punch: it needs busy 0, takes the reaction time, and drops an
+    // uncommitted jump plan. Never mid-jump or with a jump committed (the jump would come too soon).
+    if (threat && !crouching && busy === 0 && hold === 0 && !(plan && plan.fixed)) {
+      r.input.press('crouch'); crouching = true; busy = who.react; plan = null;
+    } else if (!threat && crouching) { r.input.release('crouch'); crouching = false; }
     // Until it commits, the robot thinks again when more comes on screen, and every REPLAN frames.
     if (plan && !plan.fixed && (sight(st) !== plan.sight || ++plan.age >= REPLAN)) plan = null;
     if (!plan && hold === 0 && busy === 0 && quiet === 0 && p.onGround) {
       phase = 'now';
       const home = walkTo(p.x, 1) > p.x;
-      if (home && simulate(st, Infinity, 0, LOOK, -1, 0, HOME) === Infinity) { steer = HOME; quiet = QUIET; }
-      else if (simulate(st, Infinity, 0, LOOK) === Infinity) { steer = RUN; quiet = QUIET; }
+      if (home && simulate(st, Infinity, 0, LOOK, -1, 0, HOME, duck) === Infinity) { steer = HOME; quiet = QUIET; }
+      else if (simulate(st, Infinity, 0, LOOK, -1, 0, RUN, duck) === Infinity) { steer = RUN; quiet = QUIET; }
+      else if (simulate(st, Infinity, 0, LOOK, -1, 0, BACK, duck) === Infinity) { steer = BACK; quiet = QUIET; }
       else {
-        plan = { ...planJump(st, who.react), sight: sight(st), fixed: false, age: 0 };
+        plan = { ...planJump(st, who.react, duck), sight: sight(st), fixed: false, age: 0 };
         steer = plan.steer;
       }
     }
@@ -194,10 +266,23 @@ export function courseRobot(r, who, seed) {
     if (plan && plan.fixed && plan.wait <= 0) {
       r.input.release('jump');
       r.input.press('jump');
+      if (crouching) { r.input.release('crouch'); crouching = false; }
       hold = plan.hold;
       plan = null;
       phase = 'air';
+      seen = steer.air > 0 || steer.land > 0 ? new Set(st.world.obstacles.filter((o) => o.x < st.scrollX + W)) : null;
+      noticed = Infinity;
     } else if (plan) plan.wait--;
+    // Walking home through a jump lands it further on, which eats the room a chain leaves after a
+    // centred jump (chainNextX). Seeing a new hazard come on screen in the meantime, it stops walking
+    // once its reaction time has passed, if that is safe.
+    if (seen && phase !== 'now') {
+      if (noticed === Infinity && st.world.obstacles.some((o) => o.alive && o.x < st.scrollX + W && !seen.has(o))) noticed = frame;
+      if (frame - noticed >= who.react) {
+        if (simulate(st, Infinity, 0, LOOK, -1, 0, RUN, duck) === Infinity) steer = RUN;
+        seen = null;
+      }
+    }
     if (hold > 0) hold--;
     else r.input.release('jump');
     const dir = steer[phase];
@@ -221,6 +306,7 @@ export function playCourse(seed, who) {
   const hits = [];
   let lives = st.lives;
   while (r.game.phase === 'run' && st.scrollX / PX_PER_M < END_M) {
+    st.seeds = []; // course robots never take the seed (spec §7)
     tick();
     r.game.update();
     if (st.lives < lives) hits.push({ level: st.level, m: Math.round(st.scrollX / PX_PER_M) });
@@ -259,6 +345,7 @@ function withJunkPastEdge(world, edge) {
     obstacles.push({ type: 'spikes', x: x + 60, y: 430, w: 60, h: 30, alive: true, punchable: false });
     obstacles.push({ type: 'barrel', x: x + 250, y: 416, w: 44, h: 44, alive: true, punchable: false, vx: -1.5, active: true });
     obstacles.push({ type: 'wall', x: x + 280, y: 290, w: 64, h: 170, alive: true, punchable: true });
+    obstacles.push(makeFlyer('bird', x + 150, 8), makeFlyer('rock', x + 220, 8));
   }
   return { ...world, gaps, steps, platforms, obstacles };
 }
@@ -283,9 +370,9 @@ function auditRun(seed, who, maxM) {
   let lastEvent = -Infinity; // the latest landing or punch
   const press = r.input.press;
   r.input.press = (a) => {
-    if (a === 'jump' || a === 'action') {
-      if (frame - lastEvent < who.react - 1) breaches.push(`${a} at frame ${frame}, ${frame - lastEvent} after a landing or punch`);
-      if (a === 'action') lastEvent = frame;
+    if (a === 'jump' || a === 'action' || a === 'crouch') {
+      if (frame - lastEvent < who.react - 1) breaches.push(`${a} at frame ${frame}, ${frame - lastEvent} after a landing, punch or crouch`);
+      if (a === 'action' || a === 'crouch') lastEvent = frame;
     }
     press(a);
   };
@@ -293,16 +380,17 @@ function auditRun(seed, who, maxM) {
   while (r.game.phase === 'run' && st.scrollX / PX_PER_M < maxM) {
     if (st.pip.onGround && !wasGround) lastEvent = frame;
     wasGround = st.pip.onGround;
+    st.seeds = [];
     twin();
     tick();
-    if (differs < 0 && ['jump', 'action', 'left', 'right'].some((a) => r.input.isHeld(a) !== twinInput.isHeld(a))) differs = frame;
+    if (differs < 0 && ['jump', 'action', 'left', 'right', 'crouch'].some((a) => r.input.isHeld(a) !== twinInput.isHeld(a))) differs = frame;
     r.game.update();
     frame++;
   }
   return { breaches, differs };
 }
 
-test('course robots: they react no faster than their reaction time, and only use what is on screen', () => {
+test('course robots: they react (jump, punch, crouch) no faster than their reaction time, and only use what is on screen', () => {
   for (const [who, seed] of [[SKILLED, 1], [RELAXED, 1], [RELAXED, 3]]) {
     const { breaches, differs } = auditRun(seed, who, END_M);
     const tag = `react ${who.react} seed ${seed}`;

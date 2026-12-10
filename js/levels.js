@@ -92,7 +92,11 @@ export const APPLE_TUNE = [
 // their own lines so tuning edits one line. Tuned with the course robots in tests/course-robots.test.js:
 // a skilled player (8-frame reactions) clears all 20 levels; a relaxed one (20 frames) runs out of
 // lives in levels 6-10. Its losses only start once chainReact (react - 10) is near its 20 frames
-// and chains run to 4 pieces, hence the step from level 5 to 6.
+// and chains run to 4 pieces, hence the step from level 5 to 6. Flyers retune (moves-and-flyers):
+// once the robots crouch under birds and swoopers, hop bats, step aside from rocks, respect solid
+// ledges and time their landings to punch what follows, the flyer share below holds both rules with
+// every other column unchanged; the relaxed robot still dies mostly in level 6, now and then to a
+// flyer, and the skilled one clears seeds 1-40.
 const REACT = [40, 40, 40, 30, 24, 18, 17, 16, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12];
 const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.8, 0.83, 0.86, 0.87, 0.88, 0.89, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.91, 0.91, 0.92, 0.92];
 const CHAIN = [0, 0, 0, 0.2, 0.3, 0.8, 0.85, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9];
