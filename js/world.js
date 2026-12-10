@@ -6,6 +6,7 @@ import { jumpProfile, createBody, stepBody, aabb, stomps, fallFrames } from './p
 import { randRange, randInt } from './rng.js';
 import { stepBlocks, poolLayout, FLOAT_TOP, BOBBING } from './terrain.js';
 import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX, DOOR_AT_M } from './levels.js';
+import { isFlyer, flyerKinds, makeFlyer, FLYER_SIZE, DUCK } from './flyers.js';
 import { rollPowerup, nextItemM } from './powerups.js';
 
 export const FULL_JUMP = jumpProfile(true);
@@ -35,19 +36,21 @@ export function segmentGap(speed, react) {
 export const CHAIN_PIT = 0.85; // chain pits are at most this share of a max jump
 export const PUNCH_FRAMES = Math.round(PUNCH_ACTIVE_MS / FRAME_MS); // 15
 export const chainReact = (react) => Math.max(8, react - 10);
-const isJump = (type) => type === 'pit' || type === 'spikes' || type === 'barrel';
+const isJump = (type) => type === 'pit' || type === 'spikes' || type === 'barrel' || type === 'bat';
 
 // Pip's centre (world x) where a full jump centred on [x, x + w] leaves the ground and lands.
 export const jumpTakeoff = (x, w, speed) => x + w / 2 - (speed * FULL_JUMP.airFrames) / 2;
 export const jumpLanding = (x, w, speed) => x + w / 2 + (speed * FULL_JUMP.airFrames) / 2;
 
 // The first x where the next chain piece (type, width w) may start after `prev` ({ type, x, w }).
-// After a jump hazard Pip is free at the landing point; after a punch hazard, once past its far
-// face. A jump hazard then needs `cr` frames of ground before its centred take-off; a punch hazard
-// needs `cr` frames plus the punch's active frames before Pip's front reaches it.
+// After a jump hazard Pip is free at the landing point; after a punch or duck hazard, once past its
+// far face. A jump hazard then needs `cr` frames of ground before its centred take-off; a duck hazard
+// (a bird or swooper, spec §5.2) needs `cr` frames before Pip's front reaches it; a punch hazard
+// needs `cr` frames plus the punch's active frames.
 export function chainNextX(prev, type, w, speed, cr) {
   const free = isJump(prev.type) ? jumpLanding(prev.x, prev.w, speed) : prev.x + prev.w + PIP_W / 2;
   if (isJump(type)) return free + speed * cr - jumpTakeoff(0, w, speed);
+  if (DUCK.has(type)) return free + speed * cr + PIP_W / 2;
   return free + speed * (cr + PUNCH_FRAMES) + PIP_W / 2;
 }
 
@@ -126,13 +129,18 @@ function addSegment(world, g) {
     return;
   }
   if (c.chain > 0 && world.rng() < c.chain && addChain(world, g)) return;
-  addHazard(world, g, pickHazard(world.rng, c));
+  addHazard(world, g, pickHazard(world.rng, c, g.lv.n));
 }
 
-// One hazard type for a leveled segment (spec §3.1): pits a fifth of the time, then walls and
-// Grumbles at the level's punch share, then spikes or a barrel in today's 54 : 46 ratio.
-// noBarrel: chains never put a barrel after another piece (plan ruling R2).
-function pickHazard(rng, c, noBarrel = false) {
+// One hazard type for a leveled segment (spec §3.1, §5.2): a flyer at the level's flyer share, else
+// pits a fifth of the time, then walls and Grumbles at the level's punch share, then spikes or a
+// barrel in today's 54 : 46 ratio. noBarrel: chains never put a barrel after another piece (plan
+// ruling R2). inChain: no rocks in chains. Level 1 (flyerShare 0) rolls exactly as before.
+function pickHazard(rng, c, n, noBarrel = false, inChain = false) {
+  if (c.flyerShare && rng() < c.flyerShare) {
+    const kinds = flyerKinds(n, inChain);
+    return kinds[randInt(rng, 0, kinds.length - 1)];
+  }
   if (rng() < 0.2) return 'pit';
   if (rng() < c.punchShare) return rng() < 0.5 ? 'wall' : 'grumble';
   if (noBarrel) return 'spikes';
@@ -141,7 +149,16 @@ function pickHazard(rng, c, noBarrel = false) {
 
 function addHazard(world, g, type) {
   if (type === 'pit') addGap(world, g);
+  else if (isFlyer(type)) addFlyer(world, g, type);
   else addObstacle(world, g, type);
+}
+
+// Birds and bats fly at Pip like barrels roll, so they get the same room on both sides.
+function addFlyer(world, g, type) {
+  const pad = type === 'bird' || type === 'bat' ? BARREL_PAD : 0;
+  const o = makeFlyer(type, world.nextX + pad, g.speed);
+  world.obstacles.push(o);
+  after(world, o.x + o.w + pad, g);
 }
 
 function after(world, end, g) {
@@ -256,10 +273,10 @@ function addChain(world, g) {
   const count = randInt(world.rng, 2, c.chainMax);
   const pieces = [];
   for (let i = 0; i < count; i++) {
-    const type = pickHazard(world.rng, c, i > 0);
+    const type = pickHazard(world.rng, c, g.lv.n, i > 0, true);
     const w = type === 'pit'
       ? Math.max(60, Math.min(g.widthSpeed * randRange(world.rng, 14, 24), CHAIN_PIT * maxGapWidth(g.widthSpeed)))
-      : SIZES[type][0];
+      : isFlyer(type) ? FLYER_SIZE[type][0] : SIZES[type][0];
     let x;
     if (i === 0) x = world.nextX + (type === 'barrel' ? BARREL_PAD : 0);
     else {
@@ -277,7 +294,8 @@ function addChain(world, g) {
     if (q.type === 'pit') {
       world.gaps.push({ x: q.x, w: q.w, kind: 'pit', chain: id });
       pitCoins(world, q.x, q.w, g.widthSpeed);
-    } else world.obstacles.push({ ...makeObstacle(q.type, q.x, g), chain: id });
+    } else if (isFlyer(q.type)) world.obstacles.push({ ...makeFlyer(q.type, q.x, g.speed, true), chain: id });
+    else world.obstacles.push({ ...makeObstacle(q.type, q.x, g), chain: id });
   }
   after(world, last.x + last.w, g);
   return true;

@@ -86,8 +86,8 @@ test('levels: COURSE_TUNE has a row per level; react falls to 12, shares rise, h
   eq(COURSE_TUNE.length, 20);
   for (let n = 1; n <= 20; n++) eq(levelSpec(n).course, COURSE_TUNE[n - 1], `level ${n} reads its row`);
   const col = (k) => COURSE_TUNE.map((row) => row[k]);
-  eq(COURSE_TUNE[1], COURSE_TUNE[0], 'levels 1 and 2 match');
-  eq(COURSE_TUNE[2], COURSE_TUNE[0], 'levels 1 and 3 match');
+  eq({ ...COURSE_TUNE[1], flyerShare: 0 }, COURSE_TUNE[0], 'levels 1 and 2 match, apart from birds at level 2');
+  eq({ ...COURSE_TUNE[2], flyerShare: 0 }, COURSE_TUNE[0], 'levels 1 and 3 match, apart from flyers');
   assert(COURSE_TUNE[0].react >= 40, 'levels 1-3 keep at least today\'s reaction room');
   assert(COURSE_TUNE[0].hazardShare <= 0.73, 'levels 1-3 are no denser than today');
   eq(col('chain').slice(0, 3), [0, 0, 0], 'no chains before level 4');

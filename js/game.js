@@ -8,6 +8,7 @@ import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
 import * as art from './art.js';
+import { stepFlyer, DUCK } from './flyers.js';
 import { sfx } from './audio.js';
 import { levelAt, levelSpec, LEVEL_M, LEVEL_COUNT, FIGHT_AT_M, fightAtM, bossCfg } from './levels.js';
 import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
@@ -167,6 +168,7 @@ export function createGame(ctx, input, { onGameOver }) {
     }
     if (s.invuln > 0) s.invuln--;
 
+    moveFlyers();
     collideObstacles();
     collectCoins();
     collectItems();
@@ -554,6 +556,16 @@ export function createGame(ctx, input, { onGameOver }) {
     }
   }
 
+  // Flyers move on their own (spec §5.2); the contact pass then treats them like any obstacle.
+  function moveFlyers() {
+    const mid = s.scrollX + s.pip.x + s.pip.w / 2;
+    for (const o of s.world.obstacles) {
+      if (!o.alive || !o.flyer) continue;
+      stepFlyer(o, s.scrollX, mid, s.speed);
+      if (DUCK.has(o.type) && o.x - s.scrollX < C.W) showTip('crouch', '↓ to crouch');
+    }
+  }
+
   function collectCoins() {
     const p = pipBox();
     const cx = s.scrollX + p.x + p.w / 2;
@@ -881,6 +893,10 @@ export function createGame(ctx, input, { onGameOver }) {
       if (o.type === 'spikes') art.drawSpikes(ctx, b);
       else if (o.type === 'barrel') art.drawBarrel(ctx, b, o.rot, o.skin);
       else if (o.type === 'wall') art.drawWall(ctx, b);
+      else if (o.type === 'bird') art.drawBird(ctx, b, s.clock, s.theme);
+      else if (o.type === 'bat') art.drawBat(ctx, b, s.clock, s.theme);
+      else if (o.type === 'swooper') art.drawSwooper(ctx, b, s.clock);
+      else if (o.type === 'rock') { if (o.t !== null) { art.drawShadow(ctx, b.x + b.w / 2); art.drawRock(ctx, b); } }
       else art.drawGrumble(ctx, b, s.clock);
     }
     for (const q of s.squashes) if (onScreen(q.x - sx, q.w)) art.drawSquashedGrumble(ctx, { x: q.x - sx, y: q.y, w: q.w, h: q.h }, q.t);

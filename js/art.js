@@ -508,6 +508,54 @@ export function drawShield(ctx, b, t) {
   ctx.restore();
 }
 
+// Flyer colours per world (spec §5.2): [body, wing] for birds and bats.
+const FLYER_TINT = [
+  ['#e8504a', '#a8322e'], ['#f08a3c', '#b35a1e'], ['#5a5f8f', '#2f3358'], ['#5f8a4a', '#3a5a2c'], ['#c9a050', '#8a6a2a'],
+  ['#9fc6e0', '#5f8fae'], ['#3fa0b0', '#226a76'], ['#e0e0e0', '#9a9a9a'], ['#7a3a30', '#4a1e18'], ['#6a6a72', '#3a3a40'],
+];
+
+export function drawBird(ctx, b, t, world = 0) {
+  const [body, wing] = FLYER_TINT[world] ?? FLYER_TINT[0];
+  const flap = Math.sin(t * 0.5) * 10;
+  const cx = b.x + b.w / 2; const cy = b.y + b.h / 2 + 4;
+  ctx.fillStyle = wing;
+  ctx.beginPath(); ctx.moveTo(cx - 4, cy); ctx.lineTo(cx + 10, cy - 12 - flap); ctx.lineTo(cx + 14, cy); ctx.fill();
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(cx, cy, b.w / 2, b.h / 4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb000';
+  ctx.beginPath(); ctx.moveTo(b.x - 2, cy); ctx.lineTo(b.x + 6, cy - 4); ctx.lineTo(b.x + 6, cy + 4); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.fillRect(b.x + 7, cy - 6, 3, 3);
+}
+
+export function drawBat(ctx, b, t, world = 0) {
+  const [body, wing] = FLYER_TINT[world] ?? FLYER_TINT[0];
+  const flap = Math.sin(t * 0.7) * 6;
+  const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+  ctx.fillStyle = wing;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(b.x - 4, cy - 6 - flap); ctx.lineTo(b.x + 6, cy + 4); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(b.x + b.w + 4, cy - 6 - flap); ctx.lineTo(b.x + b.w - 6, cy + 4); ctx.fill();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffe14a'; ctx.fillRect(cx - 4, cy - 3, 2, 2); ctx.fillRect(cx + 2, cy - 3, 2, 2);
+}
+
+// A swooping hawk, wings spread.
+export function drawSwooper(ctx, b, t) {
+  const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
+  const tilt = Math.sin(t * 0.2) * 3;
+  ctx.fillStyle = '#6b4a2a';
+  ctx.beginPath(); ctx.moveTo(b.x - 6, cy - 6 + tilt); ctx.lineTo(cx, cy + 4); ctx.lineTo(b.x + b.w + 6, cy - 6 - tilt); ctx.lineTo(cx, cy - 2); ctx.fill();
+  ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.ellipse(cx, cy + 2, 8, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f2f2f2'; ctx.beginPath(); ctx.arc(cx, cy + 10, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb000'; ctx.beginPath(); ctx.moveTo(cx - 3, cy + 15); ctx.lineTo(cx + 3, cy + 15); ctx.lineTo(cx, cy + 20); ctx.fill();
+}
+
+export function drawRock(ctx, b) {
+  ctx.fillStyle = '#7d7468';
+  ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#4a443c'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#a39888'; ctx.beginPath(); ctx.arc(b.x + b.w * 0.38, b.y + b.h * 0.35, 5, 0, Math.PI * 2); ctx.fill();
+}
+
 export function drawShadow(ctx, x) {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(x, GROUND_Y - 2, 24, 6, 0, 0, Math.PI * 2); ctx.fill();

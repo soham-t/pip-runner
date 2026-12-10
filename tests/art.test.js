@@ -164,3 +164,17 @@ test('art: a rocket and its warning marker draw', () => {
   const m = canvas(); art.drawRocketWarn(m, 396, 0);
   assert(painted(m, 900, 380, 60, 50), 'warning marker drew nothing');
 });
+
+test('art: every flyer draws, in every world', () => {
+  for (let world = 0; world < 10; world++) {
+    for (const [name, draw] of [
+      ['bird', (c) => art.drawBird(c, { x: 100, y: 100, w: 34, h: 40 }, 3, world)],
+      ['bat', (c) => art.drawBat(c, { x: 100, y: 100, w: 34, h: 18 }, 3, world)],
+      ['swooper', (c) => art.drawSwooper(c, { x: 100, y: 100, w: 40, h: 34 }, 3)],
+      ['rock', (c) => art.drawRock(c, { x: 100, y: 100, w: 40, h: 40 })],
+    ]) {
+      const ctx = canvas(); draw(ctx);
+      assert(painted(ctx, 80, 80, 90, 80), `${name} (world ${world}) drew nothing`);
+    }
+  }
+});

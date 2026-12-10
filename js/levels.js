@@ -88,8 +88,10 @@ const CHAIN = [0, 0, 0, 0.2, 0.3, 0.8, 0.85, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 
 const CHAIN_MAX = [0, 0, 0, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
 const PUNCH_SHARE = [0.5, 0.5, 0.5, 0.5, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.58, 0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65];
 const HEART_SHARE = [0.2, 0.2, 0.2, 0.18, 0.17, 0.16, 0.14, 0.13, 0.12, 0.1, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
+// flyerShare: the chance a hazard is a flyer (spec §5.2): none in level 1, birds from level 2.
+const FLYER_SHARE = [0, 0.08, 0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26, 0.28, 0.3, 0.31, 0.33, 0.33, 0.34, 0.34, 0.35, 0.35];
 export const COURSE_TUNE = REACT.map((react, i) => ({
-  react, hazardShare: HAZARD_SHARE[i], chain: CHAIN[i], chainMax: CHAIN_MAX[i], punchShare: PUNCH_SHARE[i], heartShare: HEART_SHARE[i],
+  react, hazardShare: HAZARD_SHARE[i], chain: CHAIN[i], chainMax: CHAIN_MAX[i], punchShare: PUNCH_SHARE[i], heartShare: HEART_SHARE[i], flyerShare: FLYER_SHARE[i],
 }));
 
 // Sky-stage cloud courses (spec §5.3): set at levels 2, 10 and 20, straight lines in between.
