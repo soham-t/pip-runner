@@ -182,7 +182,7 @@ function addCoinRun(world) {
 function addPlatform(world, g) {
   const x0 = world.nextX;
   const w = randInt(world.rng, 160, 260);
-  world.platforms.push({ x: x0, y: PLATFORM_Y, w, h: PLATFORM_H });
+  world.platforms.push({ x: x0, y: PLATFORM_Y, w, h: PLATFORM_H, solid: true });
   const n = Math.floor(w / 40);
   for (let i = 0; i < n; i++) world.coins.push({ x: x0 + 20 + i * 40, y: PLATFORM_Y - 24, taken: false });
   after(world, x0 + w, g); // spacing after platforms stops Pip jumping a wall from a platform

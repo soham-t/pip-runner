@@ -1,5 +1,5 @@
 import * as C from './constants.js';
-import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize } from './physics.js';
+import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize, ledgeContact } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
@@ -125,6 +125,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.bonus) { tickBonusRun(); return; }
     const w = s.world;
     const p = s.pip;
+    const prevBox = { x: s.scrollX + p.x, y: p.y, w: p.w, h: p.h }; // before this frame's move (ledges)
     easeSpeed();
     s.scrollX += s.speed;
     generateUntil(w, s.scrollX + C.W + 400);
@@ -154,6 +155,8 @@ export function createGame(ctx, input, { onGameOver }) {
     s.prevFeet = p.y + p.h;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     applyCrouch();
+    solidLedges(prevBox);
+    if (s.phase !== 'run') return;
     if (p.y > C.H) {
       liquidFx(gapAt(w, left + p.w / 2));
       if (!w.calm) { // once the boss is beaten a fall costs nothing
@@ -298,6 +301,11 @@ export function createGame(ctx, input, { onGameOver }) {
       s.pip.vy = -8;
       sfx.over();
     }
+  }
+
+  // One hit from the course or from Apple (spec §6.2): costs a life unless Pip is invulnerable.
+  function hurt() {
+    loseLife(false);
   }
 
   // Move Pip along the screen. Apple's gap is measured from Pip, so shift it to keep Apple in place.
@@ -449,6 +457,36 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.apple && s.apple.state === 'fight') s.apple.gap = C.APPLE_START_GAP;
   }
 
+  // Brick ledges are solid (spec §5.1): a head coming up under one stops there and falls back; a
+  // body run into its front face is a hit and gets pushed back until it drops clear.
+  function solidLedges(prev) {
+    const p = s.pip;
+    const ledges = s.world.platforms.filter((q) => q.solid && q.x - s.scrollX < C.W && q.x + q.w > s.scrollX);
+    if (!ledges.length) return;
+    const { bonk, face } = ledgeContact(ledges, prev, { x: s.scrollX + p.x, y: p.y, w: p.w, h: p.h });
+    if (bonk) {
+      p.y = bonk.y + bonk.h;
+      p.vy = 0;
+      p.holdFrames = C.MAX_JUMP_HOLD_FRAMES;
+      sfx.hit();
+      onBonk(bonk);
+    }
+    if (!face) return;
+    moveTo(face.x - s.scrollX - p.w);
+    if (p.vy < 0) p.vy = 0;
+    hurt();
+    if (s.phase !== 'run' || p.x >= -p.w / 2) return;
+    loseLife(true); // shoved off the left edge, as with step faces
+    if (s.phase !== 'run') return;
+    moveTo(C.PIP_X);
+    p.y = groundTopAt(s.world, s.scrollX + p.x + p.w / 2) - p.h;
+    p.vy = 0;
+    p.onGround = true;
+  }
+
+  // A brick bonked from below (Task 7: the glowing one gives up its seed).
+  function onBonk() {}
+
   function respawn() {
     const p = s.pip;
     const fellAt = s.scrollX + p.x + p.w / 2; // find the pit where he actually fell...
@@ -511,7 +549,7 @@ export function createGame(ctx, input, { onGameOver }) {
       if (!o.hitPip && aabb(shrink(p, 4), shrink(box, 4))) {
         o.hitPip = true;
         if (o.punchable) { o.alive = false; burst(box, '#777777'); }
-        loseLife(false);
+        hurt();
       }
     }
   }
@@ -615,7 +653,7 @@ export function createGame(ctx, input, { onGameOver }) {
   // A hit from Apple's shots: a life (unless Pip is still invulnerable) and, with it, a gun tier.
   function hurtByApple() {
     const lives = s.lives;
-    loseLife(false);
+    hurt();
     if (s.lives < lives) s.gun = Math.max(0, s.gun - 1);
   }
 

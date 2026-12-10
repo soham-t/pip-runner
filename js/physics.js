@@ -57,6 +57,29 @@ export function punchBox(body) {
   return { x: body.x + body.w, y: body.y + 8, w: PUNCH_REACH, h: body.h - 16 };
 }
 
+const LEDGE_CONTACT = 4; // like obstacle contacts, boxes overlap this much before a face hit counts
+
+// Solid brick ledges (spec §5.1). prev and cur: Pip's box ({ x, y, w, h }, world x) before and after
+// this frame's move. bonk: the ledge his head came up through this frame (the one over his centre if
+// two). face: a ledge whose front face his front has pushed into, level with his body. A bonk wins
+// over a face hit, and landing on top (handled by stepBody) is neither.
+export function ledgeContact(ledges, prev, cur) {
+  let bonk = null;
+  let face = null;
+  const cx = cur.x + cur.w / 2;
+  for (const L of ledges) {
+    const bottom = L.y + L.h;
+    const over = cur.x + cur.w > L.x && cur.x < L.x + L.w;
+    if (over && prev.y >= bottom - LAND_SLOP && cur.y < bottom) {
+      if (!bonk || (cx >= L.x && cx <= L.x + L.w)) bonk = L;
+      continue;
+    }
+    const level = cur.y < bottom - LEDGE_CONTACT && cur.y + cur.h > L.y + LEDGE_CONTACT;
+    if (level && cur.x + cur.w > L.x && cur.x < L.x) face = L;
+  }
+  return { bonk, face };
+}
+
 // Simulates one jump from flat ground. path[i] = feet height above ground after frame i+1.
 export function jumpProfile(held) {
   const b = createBody(0, GROUND_Y - 10, 10, 10);
