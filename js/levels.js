@@ -47,11 +47,14 @@ export const APPLE_TUNE = [
 ];
 
 // The course's difficulty, one row per level (index 0 = level 1), spec §3.1. The columns sit on
-// their own lines so tuning edits one line. The course robots that check these rows come in a later task.
-const REACT = [40, 40, 40, 32, 31, 30, 29, 28, 27, 26, 24, 23, 21, 20, 18, 17, 15, 14, 13, 12];
-const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.76, 0.77, 0.78, 0.79, 0.8, 0.82, 0.83, 0.84, 0.85, 0.86, 0.87, 0.88, 0.89, 0.9, 0.9, 0.91, 0.92];
-const CHAIN = [0, 0, 0, 0.15, 0.18, 0.21, 0.25, 0.28, 0.31, 0.35, 0.38, 0.41, 0.44, 0.47, 0.5, 0.52, 0.54, 0.56, 0.58, 0.6];
-const CHAIN_MAX = [0, 0, 0, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4];
+// their own lines so tuning edits one line. Tuned with the course robots in tests/course-robots.test.js:
+// a skilled player (8-frame reactions) clears all 20 levels; a relaxed one (20 frames) runs out of
+// lives in levels 6-10. Its losses only start once chainReact (react - 10) is near its 20 frames
+// and chains run to 4 pieces, hence the step from level 5 to 6.
+const REACT = [40, 40, 40, 30, 24, 18, 17, 16, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12];
+const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.8, 0.83, 0.86, 0.87, 0.88, 0.89, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.91, 0.91, 0.92, 0.92];
+const CHAIN = [0, 0, 0, 0.2, 0.3, 0.8, 0.85, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9];
+const CHAIN_MAX = [0, 0, 0, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
 const PUNCH_SHARE = [0.5, 0.5, 0.5, 0.5, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.58, 0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65];
 const HEART_SHARE = [0.2, 0.2, 0.2, 0.18, 0.17, 0.16, 0.14, 0.13, 0.12, 0.1, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
 export const COURSE_TUNE = REACT.map((react, i) => ({
