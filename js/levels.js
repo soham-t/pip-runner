@@ -36,38 +36,43 @@ export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 // loses most from level 3.
 // creep: Apple's speed towards Pip in px/frame at the start of a fight (it ramps up as the fight goes
 //   on). It sits between the Blaster's pushback (18 px / 11 frames ≈ 1.64 px/frame) and the Double's
-//   (≈ 5.1), so the starting gun loses ground and upgrades win it back. It steps up at levels 5, 8
-//   and 20 and never drops from one level to the next; the half-firer loses mostly to creep. The
-//   boss inherits level 20's creep through bossCfg.
+//   (≈ 5.1), so the starting gun loses ground and upgrades win it back. It never drops from one level
+//   to the next; the half-firer loses mostly to creep. The boss inherits level 20's creep through
+//   bossCfg. Moves-and-flyers retune (shield energy lets Pip fire behind the shield, which made the
+//   weaker robots stronger): levels 3-4 rise to level 5's 2.4 for the half-firer now that Apple
+//   shoots there; levels 15-19 step up (2.55, 2.6, 2.65) for the no-upgrade robot, which caught Apple
+//   less often there because faster attacks mean more time standing still to aim.
 // lifeBonus: life added to Apple's random 25-35, up to lifeCap. Up to level 7 it stays small: fights
 //   are short and the Blaster alone can win them. From level 8, lifeBonus and lifeCap are where
 //   upgrades start to matter. A 50-life fight ends before the second capsule (tier 2) reaches Pip,
 //   so a player who never upgrades could still win. The cap therefore rises to 100 at level 8, and
-//   lifeBonus 40-65 makes fights long enough that skipping capsules loses.
+//   lifeBonus 50-70 makes fights long enough that skipping capsules loses. Moves-and-flyers retune:
+//   levels 3-7 gain 1-2 life each for the half-firer (it lost only 3 of 5 there); levels 13, 15 and
+//   17-20 gain life for the no-upgrade robot (it lost only 1-2 of 5 at 15 and 17-19, 3 at 13 and 20).
 // armour: plates that soak hits at half pushback before life, only at the levels spec §5.2 names.
 // atk: frames between attacks; blob: blob speed; burst: blobs per burst; bottles2: chance a bottle
 // attack throws two (spec §4.2); rocket: chance an attack is a rocket (spec §4.3), from level 6.
 export const APPLE_TUNE = [
   { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
   { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.31, lifeBonus: 1, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.31, lifeBonus: 1, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.4, lifeBonus: 2, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.4, lifeBonus: 2, lifeCap: 50, armour: 0, atk: [145, 203], blob: 7, burst: 2, bottles2: 0, rocket: 0.15 },
-  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [139, 195], blob: 7, burst: 2, bottles2: 0, rocket: 0.16 },
+  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.4, lifeBonus: 4, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.4, lifeBonus: 4, lifeCap: 50, armour: 0, atk: [145, 203], blob: 7, burst: 2, bottles2: 0, rocket: 0.15 },
+  { creep: 2.4, lifeBonus: 5, lifeCap: 50, armour: 0, atk: [139, 195], blob: 7, burst: 2, bottles2: 0, rocket: 0.16 },
   { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 0, atk: [134, 188], blob: 7, burst: 2, bottles2: 0, rocket: 0.18 },
   { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [129, 181], blob: 7, burst: 2, bottles2: 0, rocket: 0.19 },
   { creep: 2.5, lifeBonus: 55, lifeCap: 100, armour: 0, atk: [123, 173], blob: 7, burst: 2, bottles2: 0, rocket: 0.21 },
   { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 3, atk: [118, 166], blob: 7.2, burst: 2, bottles2: 0, rocket: 0.22 },
   { creep: 2.5, lifeBonus: 55, lifeCap: 100, armour: 0, atk: [113, 159], blob: 7.4, burst: 2, bottles2: 0, rocket: 0.24 },
-  { creep: 2.5, lifeBonus: 40, lifeCap: 100, armour: 6, atk: [107, 151], blob: 7.6, burst: 2, bottles2: 0, rocket: 0.25 },
+  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [107, 151], blob: 7.6, burst: 2, bottles2: 0, rocket: 0.25 },
   { creep: 2.5, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [102, 144], blob: 7.8, burst: 2, bottles2: 0, rocket: 0.26 },
-  { creep: 2.5, lifeBonus: 40, lifeCap: 100, armour: 6, atk: [97, 137], blob: 8, burst: 2, bottles2: 0, rocket: 0.28 },
-  { creep: 2.5, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [91, 129], blob: 8.2, burst: 2, bottles2: 0, rocket: 0.29 },
-  { creep: 2.5, lifeBonus: 45, lifeCap: 100, armour: 4, atk: [86, 122], blob: 8.4, burst: 3, bottles2: 0, rocket: 0.31 },
-  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 4, atk: [81, 115], blob: 8.6, burst: 3, bottles2: 0.3, rocket: 0.32 },
-  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 3, atk: [75, 107], blob: 8.8, burst: 3, bottles2: 0.3, rocket: 0.34 },
-  { creep: 2.65, lifeBonus: 50, lifeCap: 100, armour: 3, atk: [70, 100], blob: 9, burst: 3, bottles2: 0.3, rocket: 0.35 },
+  { creep: 2.55, lifeBonus: 65, lifeCap: 100, armour: 6, atk: [97, 137], blob: 8, burst: 2, bottles2: 0, rocket: 0.28 },
+  { creep: 2.55, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [91, 129], blob: 8.2, burst: 2, bottles2: 0, rocket: 0.29 },
+  { creep: 2.55, lifeBonus: 65, lifeCap: 100, armour: 4, atk: [86, 122], blob: 8.4, burst: 3, bottles2: 0, rocket: 0.31 },
+  { creep: 2.6, lifeBonus: 70, lifeCap: 100, armour: 4, atk: [81, 115], blob: 8.6, burst: 3, bottles2: 0.3, rocket: 0.32 },
+  { creep: 2.65, lifeBonus: 65, lifeCap: 100, armour: 3, atk: [75, 107], blob: 8.8, burst: 3, bottles2: 0.3, rocket: 0.34 },
+  { creep: 2.65, lifeBonus: 70, lifeCap: 100, armour: 3, atk: [70, 100], blob: 9, burst: 3, bottles2: 0.3, rocket: 0.35 },
 ];
 
 // The course's difficulty, one row per level (index 0 = level 1), spec §3.1. The columns sit on

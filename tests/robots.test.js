@@ -4,26 +4,40 @@ import { BOTTLE_FRAMES } from '../js/fight.js';
 
 const hold = (input, a, on) => (on ? input.press(a) : input.release(a));
 
-// A careful player: holds Fire, raises the shield just before a blob or bottle arrives, hops pits
-// (a short tap for small arena pits, a full held jump for wide ones) and, unless told not to, jumps
-// into gun capsules as they float in. fireShare < 1 fires only that share of each second.
+const ROCKET_DUCK = 6; // frames before a high rocket reaches Pip's front that the robot crouches
+const ROCKET_HOP = 8; // frames before a low rocket reaches Pip's front that it hops
+
+// A careful player: holds Fire (shield or no shield), raises the shield just before a blob or bottle
+// arrives, crouches under high rockets and hops low ones (shielding if it can't), hops blobs when
+// the shield is locked out, hops pits (a short tap for small arena pits, a full held jump for wide
+// ones) and, unless told not to, jumps into gun capsules as they float in. fireShare < 1 fires only
+// that share of each second.
 function pilot(r, fireShare, takeCapsules) {
   const st = r.st;
   let frame = 0;
   let jumpHold = 0;
   return () => {
     if (!takeCapsules) st.capsules = [];
-    const front = st.pip.x + st.pip.w;
-    const threat = st.shots.some((sh) => (sh.kind === 'blob' ? sh.x - front < 70 : sh.t >= BOTTLE_FRAMES - 14));
+    const p = st.pip;
+    const front = p.x + p.w;
+    const blob = st.shots.some((sh) => (sh.kind === 'blob' && sh.x - front < 70) || (sh.kind === 'bottle' && sh.t >= BOTTLE_FRAMES - 14));
+    const coming = (band, frames) => st.shots.some((sh) => sh.kind === 'rocket' && sh.band === band
+      && sh.x + sh.w > p.x - 4 && sh.x - front < sh.vx * frames);
+    const high = coming('high', ROCKET_DUCK);
+    const low = coming('low', ROCKET_HOP);
     const ahead = st.scrollX + front + st.speed * 3;
     const pit = st.world.gaps.find((g) => ahead >= g.x && ahead <= g.x + g.w);
-    if (pit && st.pip.onGround && jumpHold === 0) jumpHold = pit.w > 120 ? 14 : 1;
-    const cap = st.capsules.find((c) => c.x - front <= 12 && c.x + c.w > st.pip.x);
-    if (cap && !threat && st.pip.onGround && jumpHold === 0) jumpHold = 14;
+    if (pit && p.onGround && jumpHold === 0) jumpHold = pit.w > 120 ? 14 : 1;
+    if (low && p.onGround && jumpHold === 0) jumpHold = 1;
+    if (blob && st.energy.locked && p.onGround && jumpHold === 0) jumpHold = 1;
+    const cap = st.capsules.find((c) => c.x - front <= 12 && c.x + c.w > p.x);
+    if (cap && !blob && !high && !low && p.onGround && jumpHold === 0) jumpHold = 14;
     hold(r.input, 'jump', jumpHold > 0);
     if (jumpHold > 0) jumpHold--;
-    hold(r.input, 'shield', threat);
-    hold(r.input, 'action', !threat && frame % 60 < 60 * fireShare);
+    const duck = high && p.onGround && jumpHold === 0;
+    hold(r.input, 'crouch', duck);
+    hold(r.input, 'shield', blob || (high && !duck) || (low && !p.onGround));
+    hold(r.input, 'action', frame % 60 < 60 * fireShare);
     frame++;
   };
 }
@@ -87,8 +101,8 @@ test('robots: a player who never takes capsules loses most fights from level 8 o
   }
 });
 
-test('robots: firing only half the time loses most fights from level 5 on, even with capsules', () => {
-  for (let n = 5; n <= 20; n++) {
+test('robots: firing only half the time loses most fights from level 3 on, even with capsules', () => {
+  for (let n = 3; n <= 20; n++) {
     let losses = 0;
     for (const seed of [1, 2, 3, 4, 5]) if (!playFight(n, seed, { fireShare: 0.5 }).won) losses++;
     assert(losses >= 3, `level ${n}: half-fire lost only ${losses} of 5`);

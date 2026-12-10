@@ -1,8 +1,9 @@
 // Prints the difficulty curves used for tuning.
 //   node tests/tools/tune.mjs course   course robots: lives lost by level (spec §7.1)
-//   node tests/tools/tune.mjs fights   fight robots: closest approach and losses by level (spec §7.2)
+//   node tests/tools/tune.mjs fights   fight robots: closest approach and losses by level (spec §7, moves-and-flyers)
 //   node tests/tools/tune.mjs          both
 import { playFight, playBoss } from '../robots.test.js';
+import { levelSpec } from '../../js/levels.js';
 import { playCourse, SKILLED, RELAXED } from '../course-robots.test.js';
 
 const what = process.argv[2] ?? 'all';
@@ -31,7 +32,7 @@ if (what === 'fights' || what === 'all') {
     const half = [1, 2, 3, 4, 5].map((s) => playFight(n, s, { fireShare: 0.5 }));
     const closest = Math.min(...good.map((g) => (g.won ? g.closest : -1)));
     const lost = (runs) => runs.filter((x) => !x.won).length;
-    console.log(`L${String(n).padStart(2)}  good closest ${String(Math.round(closest)).padStart(4)} px (tier ${Math.max(...good.map((g) => g.tier))})   no-upgrade lost ${lost(noUp)}/5   half-fire lost ${lost(half)}/5`);
+    console.log(`L${String(n).padStart(2)}  good closest ${String(Math.round(closest)).padStart(4)} px (tier ${Math.max(...good.map((g) => g.tier))})   no-upgrade lost ${lost(noUp)}/5   half-fire lost ${lost(half)}/5   rocket ${levelSpec(n).apple.rocket}`);
   }
   const boss = [1, 2, 3].map(playBoss);
   console.log(`boss good closest ${Math.min(...boss.map((b) => (b.won ? Math.round(b.closest) : -1)))} px`);
