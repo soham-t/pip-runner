@@ -26,10 +26,10 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 - **Sky doors:** from level 2, a glowing door hides a 12-second bonus stage full of coins.
 - **Apple fights:** once per level. From level 3 Apple fires back: hold C to raise the shield, and keep firing behind it. The shield runs on energy (the bar under your hearts): about 3 seconds from full, and once it's empty it stays down until it has refilled a quarter. From level 6 he also fires rockets, high (crouch) or low (jump), with a flashing arrow first; from level 15 they come in pairs. Later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules to upgrade your gun (see gun tiers below). At 10 km comes the three-phase boss; beat him to win.
 - **Stomp Grumbles.** Land on a Grumble from above and it squashes: Pip bounces and it scores like a punch. Touching one any other way still hurts.
-- **Brick ledges are solid.** Jump up into one and you bonk your head; run into its front mid-jump and it hurts. Get on top by jumping before you reach it. (ledges inside an Apple fight arena stay jump-through)
+- **Brick ledges are solid.** Jump up into one and you bonk your head; run into its front mid-jump and it hurts. Get on top by jumping before you reach it. (Ledges laid over an Apple fight arena are one-way: you can jump up through them.)
 - **The power brick.** About once a level, a row of three bricks has a glowing one in the middle. Bonk it from below to free a seed, then grab the seed (it drifts ahead — chase it with →) to **go big**: Big Pip jumps much higher, clears walls and Grumbles, and stomps Grumbles easily. Their caps slide ahead, knock out other Grumbles and barrels, and float on the next pool as a stepping stone. A hit shrinks Big Pip back instead of costing a life (a fall still costs one).
 - **Sky stages fight back.** From level 4, Pip drops back from a sky stage onto Grumbles (stomp them!), and from level 13 there is a pit or spikes after them. Cloud hops get longer and clouds narrower as levels rise; from level 12 some clouds drift.
-- **Upgrade your gun in fights.** From level 3, ⚡ capsules float in during Apple fights. Each one raises the gun a tier: Blaster → Rapid → Double → Spread (its high shot pops Apple's bottles) → Power. Every hit that costs a life drops a tier, and each fight (and the boss as a whole) starts at the Blaster. The top tier rises with level: Double up to level 6, Spread up to level 12, Power from 13.
+- **Upgrade your gun in fights.** From level 3, ⚡ capsules float in during Apple fights. Each one raises the gun a tier: Blaster → Rapid → Double → Spread (its high shot pops Apple's bottles) → Power. Every hit that costs a life (or shrinks Big Pip) drops a tier, and each fight (and the boss as a whole) starts at the Blaster. The top tier rises with level: Double up to level 6, Spread up to level 12, Power from 13.
 - **It gets hard.** Levels 1-3 are gentle; from level 4 hazards come closer together and in chains (spikes then a pit, a barrel then a wall...). From level 8 Apple's fights run longer too, up to 100 hits instead of 50. Reaching Apple's last stand at 10 km takes real skill.
 
 **Score** = metres + points (coins, punches and banknotes times your combo, plus 100 per fight, 50 per armour broken and 5000 for beating the boss).
@@ -59,7 +59,16 @@ Then open http://localhost:8771. The game uses ES modules, so it needs a web ser
 ```bash
 node tests/run-node.mjs
 ```
-The robot players (`tests/robots.test.js`, `tests/course-robots.test.js`) crouch, hop rockets and bats, and manage shield energy. They prove the game can be beaten while staying hard. `node tests/tools/tune.mjs` prints their curves.
+The robot players (`tests/robots.test.js`, `tests/course-robots.test.js`) crouch, hop rockets and bats, and manage shield energy. They prove the difficulty curve while the game stays beatable and hard:
+
+- `tests/course-robots.test.js`: a skilled robot clears every level without losing a life; a relaxed one runs out of lives in levels 6-10.
+- `tests/robots.test.js` (fights): a good robot that takes capsules wins every fight and the boss with Apple never closer than 80 px; one that never takes capsules, or fires only half the time, loses most fights.
+
+To see the curves while tuning:
+
+    node tests/tools/tune.mjs course    # lives lost by level
+    node tests/tools/tune.mjs fights    # Apple's closest approach and losses by level
+    node tests/tools/tune.mjs           # both
 
 Browser tests (art and game): open http://localhost:8771/tests/tests.html.
 

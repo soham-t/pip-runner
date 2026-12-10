@@ -81,7 +81,7 @@ const brickOver = (st, dx) => {
 };
 const grow = (st) => st.seeds.push({ ...createSeed(st.scrollX + st.pip.x + st.pip.w / 2, GROUND_Y - 30), vy: 0 });
 
-test('grow: bonking the glowing brick cracks it and frees one seed; a second bonk frees none', () => {
+test('grow: bonking the glowing brick cracks it and frees one seed, and bonks cost nothing', () => {
   const { r, st } = setUp();
   const q = brickOver(st, -BRICK_W - 6 + st.speed * 12); // under the glowing brick as his head reaches y 310, ~11 frames up
   r.input.press('jump'); // held: a tapped hop peaks short of the row
@@ -181,7 +181,7 @@ test('grow: Apple\'s hit shrinks big Pip and drops a gun tier; a seed while big 
   eq([st.big, st.points - pts], [true, POINTS.seed]);
 });
 
-test('grow: big Pip stays big through a level-up and a fight', () => {
+test('grow: big Pip stays big when jumped to a later level and through its fight', () => {
   const { r, st } = setUp();
   grow(st); live(r, 2);
   r.game.debug.jumpTo(5, 300);

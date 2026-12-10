@@ -583,7 +583,6 @@ export function drawBat(ctx, b, t, world = 0) {
   ctx.fillStyle = '#ffe14a'; ctx.fillRect(cx - 4, cy - 3, 2, 2); ctx.fillRect(cx + 2, cy - 3, 2, 2);
 }
 
-// A swooping hawk, wings spread.
 // A small mark on the ground where a swooper will dive.
 export function drawDiveMark(ctx, x) {
   ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 3;
@@ -596,6 +595,7 @@ const ROCK_TINT = [
   ['#8aa0b0', '#506878', '#c0d4e0'], ['#4a8a90', '#265a60', '#80b8be'], ['#b8b8b8', '#707070', '#e8e8e8'], ['#6a3a30', '#3a1a14', '#9a6a5e'], ['#58585e', '#2a2a2e', '#88888e'],
 ];
 
+// A swooping hawk, wings spread.
 export function drawSwooper(ctx, b, t, world = 0) {
   const [body, wing] = FLYER_TINT[world] ?? FLYER_TINT[0];
   const cx = b.x + b.w / 2; const cy = b.y + b.h / 2;
@@ -791,8 +791,6 @@ export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo 
   for (let i = 0; i < lives; i++) heart(ctx, W - 44 - i * 34, 52);
 }
 
-// Apple's life during a fight: starts full and drains from the right with every hit. Armour is a
-// steel bar laid over it that shrinks first. gun ({ tier, name }): Pip's gun badge, left of the bar.
 // Pip's shield energy: a thin bar under his hearts, grey while it is locked out (spec §4.2).
 export function drawEnergy(ctx, frac, locked) {
   const w = 100;
@@ -812,6 +810,8 @@ export function drawTip(ctx, text) {
   label(ctx, text, W / 2, 245, 'center', 22, '#ffffff');
 }
 
+// Apple's life during a fight: starts full and drains from the right with every hit. Armour is a
+// steel bar laid over it that shrinks first. gun ({ tier, name }): Pip's gun badge, left of the bar.
 export function drawAppleLife(ctx, frac, { armour = null, phase = 0, gun = null } = {}) {
   const w = 300;
   const x = (W - w) / 2;
