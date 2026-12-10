@@ -145,7 +145,8 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainb
   }
 }
 
-export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false } = {}) {
+export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false, glow = false } = {}) {
+  if (glow) { ctx.save(); ctx.globalAlpha = 0.45; ctx.fillStyle = '#ff2a2a'; rr(ctx, box.x - 10, box.y - 8, box.w + 20, box.h + 12, 16); ctx.fill(); ctx.restore(); }
   const flip = facing === 'right';
   const img = sprite('apple', APPLE_ROWS, APPLE_PAL);
   const bob = carpet ? 0 : Math.floor(t / 6) % 2; // no running bounce while riding the carpet
@@ -406,6 +407,24 @@ export function drawBanknote(ctx, x, y, t) {
 export function drawBullet(ctx, b) {
   ctx.fillStyle = 'rgba(255, 210, 63, 0.35)'; rr(ctx, b.x - 4, b.y - 3, b.w + 8, b.h + 6, 5); ctx.fill();
   ctx.fillStyle = '#ffd23f'; rr(ctx, b.x, b.y, b.w, b.h, 2); ctx.fill();
+}
+
+export function drawBlob(ctx, b, t) {
+  const wob = Math.sin(t * 0.4) * 1.5;
+  ctx.fillStyle = '#3ddc60';
+  ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2 + wob, b.h / 2 - wob / 2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b8ffb0';
+  ctx.beginPath(); ctx.arc(b.x + b.w * 0.35, b.y + b.h * 0.35, 3, 0, Math.PI * 2); ctx.fill();
+}
+
+export function drawShield(ctx, b, t) {
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 0.3);
+  ctx.fillStyle = '#7fc8ff';
+  ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = '#e6f6ff'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.restore();
 }
 
 export function drawParticles(ctx, list) {

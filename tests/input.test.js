@@ -71,3 +71,7 @@ test('input: arrow keys and A/D walk left and right', () => {
   const key = (code) => keyAction({ code, target: { tagName: 'CANVAS' } });
   eq([key('ArrowLeft'), key('KeyA'), key('ArrowRight'), key('KeyD')], ['left', 'left', 'right', 'right']);
 });
+
+test('input: C is the shield', () => {
+  eq(keyAction({ code: 'KeyC', target: { tagName: 'CANVAS' } }), 'shield');
+});

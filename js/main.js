@@ -22,12 +22,14 @@ bindTouchButton(input, $('t-jump'), 'jump');
 bindTouchButton(input, $('t-left'), 'left');
 bindTouchButton(input, $('t-right'), 'right');
 bindTouchButton(input, $('t-action'), 'action');
+bindTouchButton(input, $('t-shield'), 'shield');
 $('t-pause').addEventListener('click', togglePause);
 
 let session = createSession();
 let player = sanitizeName(store.getItem(LAST_NAME_KEY));
 let lastRun = null;
 let showingFire = false;
+let showingShield = false;
 let runStartedAt = 0;
 let boardMode = 'alltime';
 let savedRuns = loadAllTime(store); // every run saved in earlier sessions (file + browser copy)
@@ -46,6 +48,12 @@ startLoop(() => {
     showingFire = fighting;
     $('t-action').textContent = fighting ? 'Fire' : 'Punch';
     $('t-action').classList.toggle('fire', fighting);
+  }
+  const shieldable = game.canShield();
+  if (shieldable !== showingShield) {
+    showingShield = shieldable;
+    $('t-shield').classList.toggle('hidden', !shieldable);
+    if (!shieldable) input.release('shield');
   }
 }, () => game.render());
 

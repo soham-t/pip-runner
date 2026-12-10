@@ -3,6 +3,7 @@ import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
+import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32 } from './rng.js';
@@ -55,6 +56,7 @@ export function createGame(ctx, input, { onGameOver }) {
     },
     skipIntro() { if (s && s.phase === 'intro') s.skip = true; },
     isFighting,
+    canShield,
     update() {
       if (!s || game.paused) return;
       s.clock++;
@@ -74,7 +76,7 @@ export function createGame(ctx, input, { onGameOver }) {
       level: 1, theme: 0, themeFrom: null, themeT: 0,
       speedFrom: levelSpec(1).speed, speedTo: levelSpec(1).speed, speedT: SPEED_EASE, levelPop: null,
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
-      lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
+      shots: [], shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
       fight: 'none', fightT: 0, apple: null, fightLevel: 1,
@@ -87,6 +89,10 @@ export function createGame(ctx, input, { onGameOver }) {
   const distanceM = () => s.scrollX / C.PX_PER_M;
   const pipBox = () => ({ x: s.pip.x, y: s.pip.y, w: s.pip.w, h: s.pip.h });
   const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, points: s.points, distanceM: s.scrollX / C.PX_PER_M });
+
+  function canShield() {
+    return isFighting() && !!s.apple.cfg.shoots;
+  }
 
   function isFighting() {
     return !!(s && s.fight === 'fight' && s.apple && (s.apple.state === 'enter' || s.apple.state === 'fight'));
@@ -120,9 +126,11 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.punchT > 0) s.punchT--;
     if (s.punchCd > 0) s.punchCd--;
     if (s.shotCd > 0) s.shotCd--;
+    s.shielding = canShield() && input.isHeld('shield');
     if (fighting) {
       if (tapped) s.fireQueued = true;
-      if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(); s.fireQueued = false; }
+      if (s.shielding) s.fireQueued = false; // no firing from behind the shield
+      else if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(); s.fireQueued = false; }
     } else if (tapped && s.punchCd === 0) {
       s.punchT = toFrames(C.PUNCH_ACTIVE_MS);
       s.punchCd = toFrames(C.PUNCH_COOLDOWN_MS);
@@ -149,6 +157,7 @@ export function createGame(ctx, input, { onGameOver }) {
     enterDoors();
     updateNotes();
     updateBullets();
+    updateShots();
     tickParticles();
     checkLevel();
     tickLevelFx();
@@ -466,6 +475,23 @@ export function createGame(ctx, input, { onGameOver }) {
     s.bullets = s.bullets.filter((b) => !b.dead && b.x < C.W);
   }
 
+  function throwShot(kind) {
+    const ab = appleBox(s.apple, s.pip.x);
+    if (kind === 'blob') s.shots.push(createBlob(ab));
+    sfx.appleShot();
+  }
+
+  function updateShots() {
+    const p = pipBox();
+    const shield = s.shielding ? shieldBox(s.pip) : null;
+    for (const sh of s.shots) {
+      if (sh.kind === 'blob') sh.x -= BLOB_SPEED;
+      if (shield && aabb(shield, sh)) { sh.dead = true; sfx.clang(); sparkle(sh.x, sh.y, '#9fd8ff'); continue; }
+      if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#2ecc71'); loseLife(false); }
+    }
+    s.shots = s.shots.filter((sh) => !sh.dead && sh.x + sh.w > -20);
+  }
+
   function updateFight() {
     const w = s.world;
     if (s.fight === 'none') {
@@ -487,10 +513,12 @@ export function createGame(ctx, input, { onGameOver }) {
       if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
         s.fight = 'fight';
         s.apple = createApple(s.rng, levelSpec(s.fightLevel).apple);
+        if (s.apple.cfg.shoots) s.apple.atk = createAttacks(s.rng, s.apple.cfg);
         s.banner = null;
       }
     } else if (s.fight === 'fight') {
       const a = s.apple;
+      if (a.atk && a.state === 'fight') for (const kind of attackStep(a.atk, a.cfg, s.rng)) throwShot(kind);
       const ev = appleUpdate(a, s.pip.x);
       if (ev.includes('reached')) {
         s.phase = 'poisoned';
@@ -501,6 +529,7 @@ export function createGame(ctx, input, { onGameOver }) {
         return;
       }
       if (ev.includes('flee')) {
+        s.shots = [];
         s.fights++;
         s.points += C.POINTS.fight;
         sfx.laugh();
@@ -510,6 +539,7 @@ export function createGame(ctx, input, { onGameOver }) {
         s.fight = 'none';
         s.apple = null;
         s.bullets = [];
+        s.shots = [];
         w.spawnHazards = true;
         s.nextFightAt = fightAtM(s.rng, s.fightLevel + 1);
       }
@@ -565,6 +595,7 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const c of b.clouds) if (c.x - b.x + c.w > 0 && c.x - b.x < C.W) art.drawCloud(ctx, { x: c.x - b.x, y: c.y, w: c.w, h: c.h });
     for (const c of b.coins) if (!c.taken && c.x - b.x > -20 && c.x - b.x < C.W + 20) art.drawCoin(ctx, c.x - b.x, c.y, s.clock + c.x * 0.05);
     art.drawPip(ctx, pipBox(), { pose: s.pip.onGround ? 'run' : 'jump', t: s.clock, rainbow: s.powers.star > 0 });
+    if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
       score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: s.scrollX / C.PX_PER_M, level: s.level,
@@ -614,12 +645,14 @@ export function createGame(ctx, input, { onGameOver }) {
     }
     for (const n of s.notes) art.drawBanknote(ctx, n.x - sx, n.y, s.clock);
     for (const b of s.bullets) art.drawBullet(ctx, b);
+    for (const sh of s.shots) if (sh.kind === 'blob') art.drawBlob(ctx, sh, s.clock);
     if (s.apple) {
       art.drawApple(ctx, appleBox(s.apple, s.pip.x), {
         facing: s.apple.state === 'flee' ? 'right' : 'left',
         t: s.clock,
         raised: s.apple.state === 'fight',
         carpet: true,
+        glow: !!(s.apple.atk && s.apple.atk.aiming),
       });
     }
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0 });

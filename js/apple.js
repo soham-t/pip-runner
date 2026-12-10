@@ -72,7 +72,7 @@ export function appleUpdate(a, pipX = PIP_X) {
   if (a.state === 'fight') {
     a.elapsed++;
     a.lift = APPLE_CARPET_LIFT + CARPET_BOB * Math.sin(a.elapsed * 0.08);
-    a.gap -= creepSpeed(a.elapsed, a.creep);
+    if (!(a.atk && a.atk.aiming)) a.gap -= creepSpeed(a.elapsed, a.creep); // he stands still to aim
     if (a.gap <= 0) {
       a.gap = 0;
       events.push('reached');

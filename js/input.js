@@ -2,6 +2,7 @@ export const KEYMAP = {
   Space: 'jump', ArrowUp: 'jump', KeyW: 'jump',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   KeyX: 'action', KeyJ: 'action',
+  KeyC: 'shield',
   KeyP: 'pause', Escape: 'pause',
   KeyM: 'mute',
 };

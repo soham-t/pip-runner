@@ -3,7 +3,9 @@ import { mulberry32 } from '../js/rng.js';
 import { levelSpec, fightAtM } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
 import { GROUND_Y } from '../js/constants.js';
-import { headless, step, fightAt } from './headless.js';
+import { createAttacks, attackStep, BLOB_SPEED } from '../js/fight.js';
+import { createApple, appleUpdate } from '../js/apple.js';
+import { headless, step, fightAt, clearCourse } from './headless.js';
 
 test('fights: Apple comes better prepared level by level', () => {
   const A = (n) => levelSpec(n).apple;
@@ -91,4 +93,107 @@ test('fights: the warning waits until steps on screen have passed Pip', () => {
   eq(st.fight, 'warn', 'still warning while the step is ahead');
   for (let i = 0; i < 400 && st.fight === 'warn'; i++) step(r);
   eq(st.fight, 'fight');
+});
+
+const CFG = { atk: [150, 210], warn: 30, shoots: true, mixed: false };
+
+test('fights: Apple glows for the warning frames, then throws a blob', () => {
+  const rng = mulberry32(2);
+  const atk = createAttacks(rng, CFG);
+  assert(atk.cd >= 150 && atk.cd <= 210, `first attack after ${atk.cd}`);
+  let frame = 0; let thrown = null; let glowFrom = null;
+  while (frame < 400 && !thrown) {
+    const out = attackStep(atk, CFG, rng);
+    frame++;
+    if (atk.aiming && glowFrom === null) glowFrom = frame;
+    if (out.length) thrown = { frame, out };
+  }
+  eq(thrown.out, ['blob']);
+  eq(thrown.frame - glowFrom, 30, 'glows for 30 frames first');
+  assert(!atk.aiming && atk.cd >= 150 && atk.cd <= 210, 'then waits again');
+});
+
+test('fights: Apple stops creeping while he aims', () => {
+  const a = createApple(mulberry32(1), CFG);
+  for (let i = 0; i < 200 && a.state === 'enter'; i++) appleUpdate(a);
+  a.atk = { cd: 0, queue: [{ kind: 'blob', wait: 30 }], aiming: true };
+  const gap = a.gap;
+  for (let i = 0; i < 20; i++) appleUpdate(a);
+  eq(a.gap, gap);
+});
+
+function duelAt(n) {
+  const r = headless();
+  const a = fightAt(r, n);
+  clearCourse(r.st);
+  return { r, a, st: r.st };
+}
+const live = (r, frames) => { for (let i = 0; i < frames; i++) r.game.update(); }; // no forced invulnerability
+
+test('fights: from level 5 Apple fires blobs along the ground at 7 px a frame', () => {
+  const { r, a, st } = duelAt(5);
+  a.atk.cd = 1;
+  for (let i = 0; i < 40 && !st.shots.length; i++) step(r);
+  eq(st.shots.length, 1);
+  const x = st.shots[0].x;
+  step(r);
+  eq(st.shots[0].x, x - BLOB_SPEED);
+});
+
+test('fights: a blob hit costs exactly one life', () => {
+  const { r, a, st } = duelAt(5);
+  st.lives = 3; st.invuln = 0;
+  a.atk.cd = 1;
+  live(r, 160);
+  eq(st.lives, 2);
+});
+
+test('fights: holding C raises the shield, which destroys blobs', () => {
+  const { r, a, st } = duelAt(5);
+  st.lives = 3; st.invuln = 0;
+  a.atk.cd = 1;
+  r.input.press('shield');
+  live(r, 160);
+  eq(st.lives, 3);
+  assert(st.shielding, 'shield is up');
+});
+
+test('fights: no bullets while the shield is up, even holding Fire', () => {
+  const { r, st } = duelAt(5);
+  r.input.press('shield'); r.input.press('action');
+  let shots = 0;
+  for (let i = 0; i < 60; i++) { const before = st.shotCd; step(r); if (st.shotCd > before) shots++; }
+  eq(shots, 0);
+  eq(st.bullets.length, 0);
+  r.input.release('shield');
+  step(r, 12);
+  assert(st.bullets.length > 0, 'firing resumes when the shield drops');
+});
+
+test('fights: before level 5 and outside fights, C does nothing', () => {
+  const { r, a, st } = duelAt(4);
+  eq(a.atk, null, 'level 4 Apple never fires');
+  r.input.press('shield'); r.input.press('action');
+  step(r, 30);
+  eq(st.shielding, false);
+  assert(st.bullets.length > 0, 'Fire still works');
+  assert(!r.game.canShield(), 'no Shield button in level 4');
+  const q = headless();
+  q.game.debug.jumpTo(6, 100);
+  q.input.press('shield');
+  step(q, 10);
+  eq(q.st.shielding, false);
+});
+
+test('fights: jumping over a blob also avoids it', () => {
+  const { r, a, st } = duelAt(5);
+  st.lives = 3; st.invuln = 0;
+  a.atk.cd = 1;
+  for (let i = 0; i < 200; i++) {
+    const b = st.shots[0];
+    if (b && b.x < st.pip.x + st.pip.w + 30 && st.pip.onGround) r.input.press('jump');
+    r.game.update();
+    r.input.release('jump');
+  }
+  eq(st.lives, 3);
 });
