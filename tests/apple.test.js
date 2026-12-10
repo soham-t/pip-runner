@@ -5,7 +5,7 @@ import {
 } from '../js/apple.js';
 import {
   APPLE_START_GAP, APPLE_PUSHBACK, APPLE_CARPET_LIFT, PIP_X, PIP_W, PIP_H, GUN_Y_OFFSET, GROUND_Y, APPLE_H, W,
-  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP,
+  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP, APPLE_CREEP_BASE,
 } from '../js/constants.js';
 
 function landed(seed = 1) {
@@ -36,12 +36,12 @@ test('apple: drops in, lands, and starts at the start distance', () => {
   eq(appleBox(a).y, GROUND_Y - APPLE_H - APPLE_CARPET_LIFT);
 });
 
-test('apple: if Pip never fires, Apple reaches him in roughly 5–11 seconds', () => {
+test('apple: if Pip never fires, Apple reaches him in about 4 seconds', () => {
   const { a, rng } = landed();
   let frames = 0; let ev = [];
   while (!ev.includes('reached') && frames < 2000) { ev = appleUpdate(a); frames++; }
   assert(ev.includes('reached'), 'should reach');
-  assert(frames >= 300 && frames <= 650, `took ${frames} frames`);
+  assert(frames >= 210 && frames <= 300, `took ${frames} frames`);
 });
 
 test('apple: steady hits keep Apple away until he flees, then he leaves', () => {
@@ -55,12 +55,12 @@ test('apple: steady hits keep Apple away until he flees, then he leaves', () => 
   assert(seen.has('flee') && seen.has('gone'), [...seen].join());
 });
 
-test('apple: first fight needs 30-45 hits; each later fight adds 8, capped at 90', () => {
-  eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP], [30, 45, 8, 90]);
+test('apple: first fight needs 25-35 hits; each later fight adds 3, capped at 45', () => {
+  eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP], [25, 35, 3, 45]);
   const rng = mulberry32(4);
   for (let i = 0; i < 200; i++) {
     const third = createApple(rng, 2).life;
-    assert(third >= 30 + 16 && third <= 45 + 16, `third fight life ${third}`);
+    assert(third >= 25 + 6 && third <= 35 + 6, `third fight life ${third}`);
     eq(createApple(rng, 20).life, APPLE_LIFE_CAP);
   }
 });
@@ -128,7 +128,36 @@ test('apple: shots fired by Pip standing on the ground always line up with Apple
   }
 });
 
-test('apple: creep speeds up during the fight', () => {
+test('apple: creep speeds up only gently during the fight', () => {
   assert(creepSpeed(0) < creepSpeed(60 * 20));
-  assert(creepSpeed(60 * 35) < 40 / 11, 'max tap rate can always out-push creep');
+  assert(creepSpeed(60 * 20) - creepSpeed(0) <= 0.25, 'no more than 0.25 px/frame faster after 20 s');
+});
+
+// Fire as fast as the gun allows (one hit every 11 frames) or slower, and track Apple.
+function duel(life, every) {
+  const { a } = landed(6);
+  a.life = life; a.maxLife = life;
+  let f = 0; let ev = []; let at3s = null; let closest = a.gap;
+  while (a.state === 'fight' && f < 4000) {
+    if (every && f % every === 0) appleHit(a);
+    ev = appleUpdate(a); f++;
+    if (f === 180) at3s = a.gap;
+    closest = Math.min(closest, a.gap);
+    if (ev.includes('reached')) break;
+  }
+  return { reached: ev.includes('reached'), fled: a.state === 'flee', at3s, closest };
+}
+
+test('apple: he keeps coming even while every shot hits, but full fire still wins', () => {
+  eq([APPLE_CREEP_BASE, APPLE_PUSHBACK], [2.4, 18]);
+  const first = duel(30, 11);
+  assert(first.at3s <= APPLE_START_GAP - 120, `only ${Math.round(APPLE_START_GAP - first.at3s)} px closer after 3 s`);
+  assert(first.fled && !first.reached, 'full fire drives him off');
+  const hardest = duel(APPLE_LIFE_CAP, 11);
+  assert(hardest.fled && hardest.closest > 100, `hardest fight is winnable with full fire (closest ${Math.round(hardest.closest)} px)`);
+});
+
+test('apple: firing only half the time lets him reach Pip', () => {
+  const half = duel(30, 22);
+  assert(half.reached, 'half-rate fire loses');
 });
