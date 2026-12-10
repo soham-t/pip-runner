@@ -79,12 +79,13 @@ function sunset(ctx, sx) {
 
 function night(ctx, sx, t) {
   sky(ctx, '#0b1030', '#2a3a6a');
+  const base = ctx.globalAlpha; // keep any crossfade alpha set by the caller
   for (let i = 0; i < 60; i++) {
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 0.05 + i);
+    ctx.globalAlpha = base * (0.5 + 0.5 * Math.sin(t * 0.05 + i));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(rnd(i) * W, rnd(i + 99) * 260, 2, 2);
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = base;
   disc(ctx, 800, 90, 32, '#f4f1d0');
   disc(ctx, 814, 80, 28, '#111a42');
   tiles(sx * 0.35, 140, (x, k) => {

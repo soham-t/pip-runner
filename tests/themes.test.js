@@ -31,12 +31,22 @@ test('themes: the crossfade sits between the two backdrops', () => {
   assert(px(end, 480, 30) === px(b, 480, 30), 'fully faded = new backdrop');
 });
 
+test('themes: fading into the night world blends the moon, not just the sky', () => {
+  const a = canvas(); drawBackdrop(a, 0, 0, 0);
+  const b = canvas(); drawBackdrop(b, 2, 0, 0);
+  const m = canvas(); drawScene(m, 0, 2, 0.5, 0, 0);
+  const [x, y] = [780, 90]; // on the moon, clear of the meadow sun
+  const mid = px(m, x, y);
+  assert(px(b, x, y) !== px(a, x, y), 'test pixel must differ between the two worlds');
+  assert(mid !== px(a, x, y) && mid !== px(b, x, y), 'moon pixel should be a blend at half fade');
+});
+
 test('themes: each world paints its own ground, with pits left dark', () => {
   const bodies = new Set();
   THEMES.forEach((t, i) => {
     const ctx = canvas();
     drawTerrain(ctx, { ...emptyWorld, gaps: [{ x: 600, w: 100, kind: 'pit' }] }, 0, i, 0);
-    bodies.add(px(ctx, 100, GROUND_Y + 40));
+    bodies.add(px(ctx, 110, GROUND_Y + 40));
     const pit = ctx.getImageData(650, GROUND_Y + 40, 1, 1).data;
     assert(pit[0] < 60 && pit[1] < 70, `${t.id}: pit should be dark`);
   });
