@@ -5,7 +5,7 @@ import {
 import { jumpProfile } from './physics.js';
 import { randRange, randInt } from './rng.js';
 import { stepBlocks, poolLayout, FLOAT_TOP, BOBBING } from './terrain.js';
-import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX } from './levels.js';
+import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX, DOOR_AT_M } from './levels.js';
 import { rollPowerup, nextItemM } from './powerups.js';
 
 export const FULL_JUMP = jumpProfile(true);
@@ -39,7 +39,7 @@ export function createWorld(rng, { leveled = false } = {}) {
     spawnHazards: true,
     calm: false, // set once the boss is beaten: only flat ground and coins from then on
     nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
-    nextDoorX: leveled ? levelStartX(2) + randInt(rng, 150, 300) * PX_PER_M : Infinity,
+    nextDoorX: leveled ? levelStartX(2) + randInt(rng, DOOR_AT_M[0], DOOR_AT_M[1]) * PX_PER_M : Infinity,
   };
 }
 
@@ -115,7 +115,7 @@ export function placeExtras(world, a, b) {
     if (m === n && !inGate(mid, 40)) world.doors.push({ x: mid - 24, y: PLATFORM_Y - 70, w: 48, h: 64, used: false });
     if (m >= n && (m > n || !inGate(mid, 40))) {
       const next = m === n ? n + 1 : m; // ran past this level's slot (after a bonus stage): schedule the level we are in
-      world.nextDoorX = next <= LEVEL_COUNT ? levelStartX(next) + randInt(world.rng, 150, 300) * PX_PER_M : Infinity;
+      world.nextDoorX = next <= LEVEL_COUNT ? levelStartX(next) + randInt(world.rng, DOOR_AT_M[0], DOOR_AT_M[1]) * PX_PER_M : Infinity;
     }
   }
 }

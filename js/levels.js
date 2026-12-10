@@ -2,7 +2,9 @@
 import { PX_PER_M } from './constants.js';
 import { randInt } from './rng.js';
 
-export const LEVEL_M = 1000; // each level is 1 km
+export const LEVEL_M = 500; // each level is 500 m, so 20 levels take 10 km
+export const FIGHT_AT_M = [225, 300]; // each level's one Apple fight starts this far into it
+export const DOOR_AT_M = [75, 150]; // each level's sky door (from level 2), before its fight
 export const LEVEL_COUNT = 20;
 export const GATE_PX = 400; // flat, safe stretch centred on every level mark
 
@@ -78,7 +80,7 @@ export function levelSpec(n) {
 
 // Where the fight of level n starts, in metres from the start of the run.
 export function fightAtM(rng, n) {
-  return (n - 1) * LEVEL_M + randInt(rng, 450, 600);
+  return (n - 1) * LEVEL_M + randInt(rng, FIGHT_AT_M[0], FIGHT_AT_M[1]);
 }
 
 // The boss at the end of level 20: one big fight in three phases (spec §5.7).

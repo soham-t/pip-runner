@@ -1,10 +1,10 @@
 import { test, assert, eq } from './harness.js';
-import { levelSpec } from '../js/levels.js';
+import { levelSpec, LEVEL_M } from '../js/levels.js';
 import { headless, step } from './headless.js';
 
 test('flow: crossing a level mark raises the level and celebrates; Pip never stops', () => {
   const r = headless();
-  r.game.debug.jumpTo(1, 990);
+  r.game.debug.jumpTo(1, LEVEL_M - 10);
   let prev = r.st.scrollX;
   for (let i = 0; i < 240; i++) {
     step(r);
@@ -20,7 +20,7 @@ test('flow: crossing a level mark raises the level and celebrates; Pip never sto
 
 test('flow: speed eases up to the new level over 180 frames, never dropping', () => {
   const r = headless();
-  r.game.debug.jumpTo(1, 999);
+  r.game.debug.jumpTo(1, LEVEL_M - 1);
   let last = r.st.speed;
   for (let i = 0; i < 260; i++) { step(r); assert(r.st.speed >= last - 1e-9, 'speed never drops'); last = r.st.speed; }
   eq(+r.st.speed.toFixed(6), levelSpec(2).speed);
@@ -28,10 +28,10 @@ test('flow: speed eases up to the new level over 180 frames, never dropping', ()
 
 test('flow: the backdrop crossfades only when the world changes', () => {
   const a = headless();
-  a.game.debug.jumpTo(1, 999); step(a, 30);
+  a.game.debug.jumpTo(1, LEVEL_M - 1); step(a, 30);
   eq([a.st.theme, a.st.themeFrom], [0, null], 'level 1 → 2 keeps the Sunny Meadow');
   const b = headless();
-  b.game.debug.jumpTo(2, 999); step(b, 30);
+  b.game.debug.jumpTo(2, LEVEL_M - 1); step(b, 30);
   eq([b.st.theme, b.st.themeFrom], [1, 0], 'level 2 → 3 fades into Sunset Hills');
   step(b, 120);
   eq(b.st.themeFrom, null, 'fade done after 120 frames');
@@ -39,7 +39,7 @@ test('flow: the backdrop crossfades only when the world changes', () => {
 
 test('flow: the level change waits while a fight is on', () => {
   const r = headless();
-  r.game.debug.jumpTo(1, 999);
+  r.game.debug.jumpTo(1, LEVEL_M - 1);
   r.st.fight = 'hold'; // anything but 'none'
   step(r, 60);
   eq(r.st.level, 1);

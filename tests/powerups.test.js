@@ -5,7 +5,7 @@ import {
   createCombo, comboMult, comboAdd, comboTick, comboReset,
 } from '../js/powerups.js';
 import { createWorld, generateUntil } from '../js/world.js';
-import { GATE_PX } from '../js/levels.js';
+import { GATE_PX, levelStartX } from '../js/levels.js';
 import { GROUND_Y, POINTS, WALL_W, WALL_H } from '../js/constants.js';
 import { headless, step } from './headless.js';
 
@@ -57,7 +57,7 @@ test('powerups: items every 250-350 m, never in a gate or a fight arena', () => 
   // Spacing is counted from the start of the clear run an item sits in, so allow 20 m for where in it.
   for (let i = 1; i < xs.length; i++) assert(xs[i] - xs[i - 1] >= 230 * 50, `items ${Math.round((xs[i] - xs[i - 1]) / 50)} m apart`);
   for (const it of w.items) {
-    const m = Math.round(it.x / 50000) * 50000;
+    const m = Math.round(it.x / levelStartX(2)) * levelStartX(2);
     assert(Math.abs(it.x - m) >= GATE_PX / 2, `item in the gate at ${m}`);
     assert(it.y + it.h < GROUND_Y - 56 && it.y > GROUND_Y - 56 - 139, 'only reachable with a jump');
   }

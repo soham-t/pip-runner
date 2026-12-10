@@ -1,5 +1,6 @@
 import { createGame } from '../js/game.js';
 import { createInput } from '../js/input.js';
+import { LEVEL_M } from '../js/levels.js';
 
 // A game with no canvas: update() never draws, so whole runs can be played in Node.
 export function headless(seed = 1) {
@@ -20,7 +21,7 @@ export function step(r, frames = 1) {
 // Starts the fight of level n and steps until Apple has landed and is fighting.
 export function fightAt(r, n) {
   r.game.debug.jumpTo(n, 300);
-  r.st.nextFightAt = (n - 1) * 1000 + 300.5;
+  r.st.nextFightAt = (n - 1) * LEVEL_M + 300.5;
   for (let i = 0; i < 1200 && !(r.st.apple && r.st.apple.state === 'fight'); i++) step(r);
   if (!(r.st.apple && r.st.apple.state === 'fight')) throw new Error(`no fight started in level ${n}`);
   return r.st.apple;
@@ -34,7 +35,7 @@ export function clearCourse(st) {
 
 // Runs Pip to the 20 km mark and steps until the boss has landed and is fighting.
 export function bossFight(r) {
-  r.game.debug.jumpTo(20, 999);
+  r.game.debug.jumpTo(20, LEVEL_M - 1);
   for (let i = 0; i < 2000 && !(r.st.apple && r.st.apple.state === 'fight'); i++) step(r);
   if (!(r.st.apple && r.st.apple.state === 'fight')) throw new Error('the boss never arrived');
   return r.st.apple;

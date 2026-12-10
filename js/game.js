@@ -9,7 +9,7 @@ import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
-import { levelAt, levelSpec, LEVEL_M, LEVEL_COUNT, fightAtM, bossCfg } from './levels.js';
+import { levelAt, levelSpec, LEVEL_M, LEVEL_COUNT, FIGHT_AT_M, fightAtM, bossCfg } from './levels.js';
 import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
@@ -47,7 +47,7 @@ export function createGame(ctx, input, { onGameOver }) {
         s.speedT = SPEED_EASE;
         s.theme = spec.world; s.themeFrom = null;
         s.fight = 'none'; s.apple = null; s.bullets = []; s.boss = null;
-        s.nextFightAt = nextFight(intoM < 450 ? n : n + 1);
+        s.nextFightAt = nextFight(intoM < FIGHT_AT_M[0] ? n : n + 1);
         const w = s.world;
         for (const k of ['gaps', 'steps', 'obstacles', 'coins', 'platforms', 'items', 'doors']) w[k] = [];
         w.spawnHazards = true;
@@ -207,7 +207,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (target > s.level && s.fight === 'none' && !s.bonus) levelUp(target);
   }
 
-  // At the 20 km mark the course becomes the fortress arena for good, and the boss comes.
+  // At the last level mark (10 km) the course becomes the fortress arena for good, and the boss comes.
   function checkBoss() {
     if (s.boss || s.fight !== 'none' || distanceM() < LEVEL_COUNT * LEVEL_M) return;
     s.boss = { phase: 1 };

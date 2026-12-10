@@ -3,7 +3,7 @@ import { mulberry32 } from '../js/rng.js';
 import { W, H, GROUND_Y, PX_PER_M, PIP_X } from '../js/constants.js';
 import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports } from '../js/bonus.js';
 import { createWorld, generateUntil, maxGapWidth, clearRange } from '../js/world.js';
-import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT } from '../js/levels.js';
+import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
 import { headless, step } from './headless.js';
 
 test('bonus: the cloud course lasts the whole stage and every hop is easy', () => {
@@ -21,15 +21,15 @@ test('bonus: the cloud course lasts the whole stage and every hop is easy', () =
   }
 });
 
-test('bonus: one sky door per level from level 2, 150-400 m in', () => {
+test('bonus: one sky door per level from level 2, 75-250 m in', () => {
   for (let seed = 1; seed <= 5; seed++) {
     const w = createWorld(mulberry32(seed), { leveled: true });
-    generateUntil(w, 21 * 50000);
+    generateUntil(w, 21 * levelStartX(2));
     const levels = w.doors.map((d) => levelAtX(d.x));
     eq(levels, Array.from({ length: 19 }, (_, i) => i + 2), `seed ${seed}`);
     for (const d of w.doors) {
       const m = (d.x - levelStartX(levelAtX(d.x))) / PX_PER_M;
-      assert(m >= 150 && m <= 400, `seed ${seed}: door ${Math.round(m)} m into the level`);
+      assert(m >= 75 && m <= 250, `seed ${seed}: door ${Math.round(m)} m into the level`);
     }
   }
 });
@@ -123,7 +123,7 @@ test('bonus: returning over a pit, spikes and a step still lands Pip safely on c
 
 test('bonus: even the latest door plus a full bonus and return ends before the next level gate', () => {
   for (let n = 2; n < LEVEL_COUNT; n++) {
-    const doorX = levelStartX(n) + 400 * PX_PER_M;
+    const doorX = levelStartX(n) + 250 * PX_PER_M; // the latest a door can sit (see the test above)
     const end = doorX + BONUS_FRAMES * levelSpec(n).speed + W + 200; // bonus distance plus the cleared return stretch
     assert(end < levelStartX(n + 1) - GATE_PX / 2, `level ${n}: bonus could reach the gate`);
   }
@@ -132,7 +132,7 @@ test('bonus: even the latest door plus a full bonus and return ends before the n
 test('bonus: a level mark and a due fight crossed during a bonus wait; Pip returns safely, then both happen', () => {
   const r = headless();
   const n = 3;
-  r.game.debug.jumpTo(n, 985);
+  r.game.debug.jumpTo(n, LEVEL_M - 15);
   const st = r.st;
   st.world.doors.push({ x: st.scrollX + st.pip.x, y: st.pip.y, w: 48, h: 64, used: false });
   step(r);

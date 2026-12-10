@@ -19,11 +19,11 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 - **Jump** over spikes, gaps and rolling barrels.
 - **Punch** through cracked walls and spiky Grumbles. They're too tall to jump.
 - **Coins:** collect them along the ground, in arcs over gaps, and on floating platforms.
-- **Levels:** every kilometre is a new level (20 in all), a little faster each time. The world changes every two levels: meadow, sunset hills, night town, misty forest, desert canyon, snow peaks, river delta, seaside docks, volcano and Apple's fortress. Expect steps and ledges, and from level 13 water and lava to hop across on logs, piers and stones.
+- **Levels:** every 500 m is a new level (20 in all), a little faster each time. The world changes every two levels: meadow, sunset hills, night town, misty forest, desert canyon, snow peaks, river delta, seaside docks, volcano and Apple's fortress. Expect steps and ledges, and from level 13 water and lava to hop across on logs, piers and stones.
 - **Power-ups:** magnet, double coins, star (smash anything) and extra hearts (up to 5).
 - **Combo:** keep collecting and punching without a break for ×2 up to ×5 points.
 - **Sky doors:** from level 2, a glowing door hides a 12-second bonus stage full of coins.
-- **Apple fights:** once per level. From level 5 Apple fires back (hold C to shield; you can't fire while shielding), later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules for power shots. At 20 km comes the three-phase boss; beat him to win.
+- **Apple fights:** once per level. From level 5 Apple fires back (hold C to shield; you can't fire while shielding), later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules for power shots. At 10 km comes the three-phase boss; beat him to win.
 
 **Score** = metres + points (coins, punches and banknotes times your combo, plus 100 per fight, 50 per armour broken and 5000 for beating the boss).
 

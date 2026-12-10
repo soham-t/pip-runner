@@ -5,9 +5,12 @@ import {
 } from '../js/levels.js';
 import { THEMES } from '../js/themes.js';
 import { createWorld, generateUntil, maxGapWidth, nextGateX, widthSpeedAt } from '../js/world.js';
+import { PX_PER_M } from '../js/constants.js';
 
-test('levels: 20 levels of 1 km, speed rising 4.0 → 9.7, spacing 1.6 → 1.0', () => {
-  eq([LEVEL_M, LEVEL_COUNT, GATE_PX], [1000, 20, 400]);
+const LV = LEVEL_M * PX_PER_M; // one level in px
+
+test('levels: 20 levels of 500 m, speed rising 4.0 → 9.7, spacing 1.6 → 1.0', () => {
+  eq([LEVEL_M, LEVEL_COUNT, GATE_PX], [500, 20, 400]);
   let prev = 0;
   for (let n = 1; n <= 20; n++) {
     const L = levelSpec(n);
@@ -34,9 +37,9 @@ test('levels: step caps, pools and floats switch on at the right levels', () => 
 });
 
 test('levels: distance → level, capped at 20', () => {
-  eq([levelAt(0), levelAt(999.9), levelAt(1000), levelAt(19999), levelAt(25000)], [1, 1, 2, 20, 20]);
-  eq(levelAtX(50000), 2);
-  eq([levelStartX(1), levelStartX(3)], [0, 100000]);
+  eq([levelAt(0), levelAt(499.9), levelAt(500), levelAt(9999), levelAt(25000)], [1, 1, 2, 20, 20]);
+  eq(levelAtX(25000), 2);
+  eq([levelStartX(1), levelStartX(3)], [0, 50000]);
 });
 
 const leveled = (seed, until) => {
@@ -48,9 +51,9 @@ const spanOf = (o) => [o.x, o.x + o.w];
 
 test('levels: every level mark has a 400 px flat, safe gate', () => {
   for (let seed = 1; seed <= 10; seed++) {
-    const w = leveled(seed, 6 * 50000);
+    const w = leveled(seed, 6 * LV);
     for (let k = 1; k <= 5; k++) {
-      const m = k * 50000;
+      const m = k * LV;
       const things = [...w.gaps, ...w.obstacles, ...w.platforms, ...w.steps, ...w.items, ...w.doors];
       for (const o of things) {
         const [a, b] = spanOf({ x: o.x, w: o.w ?? 40 });
@@ -58,16 +61,16 @@ test('levels: every level mark has a 400 px flat, safe gate', () => {
       }
     }
   }
-  eq(nextGateX(10), 50000);
-  eq(nextGateX(999999), 1000000);
-  eq(nextGateX(1000001), Infinity);
+  eq(nextGateX(10), 25000);
+  eq(nextGateX(499999), 500000);
+  eq(nextGateX(500001), Infinity);
 });
 
 test('levels: pits stay clearable while Pip speeds up after a level mark', () => {
-  eq(widthSpeedAt(50000 + 100), levelSpec(1).speed, 'just after the mark: the slower speed');
-  eq(widthSpeedAt(50000 + 5000), levelSpec(2).speed);
+  eq(widthSpeedAt(LV + 100), levelSpec(1).speed, 'just after the mark: the slower speed');
+  eq(widthSpeedAt(LV + 5000), levelSpec(2).speed);
   for (let seed = 1; seed <= 3; seed++) {
-    for (const g of leveled(seed, 21 * 50000).gaps) {
+    for (const g of leveled(seed, 21 * LV).gaps) {
       if (g.kind && g.kind !== 'pit') continue;
       assert(g.w <= maxGapWidth(widthSpeedAt(g.x)) + 1e-6, `seed ${seed}: pit of ${g.w} at ${g.x}`);
     }

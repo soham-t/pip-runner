@@ -3,6 +3,7 @@ import { createGame, INTRO_FRAMES } from '../js/game.js';
 import { createInput } from '../js/input.js';
 import { W, H, GROUND_Y, WALL_W, WALL_H, PIP_X, PIP_W, PIP_MIN_X, PIP_MAX_X, PIP_WALK, APPLE_START_GAP, PX_PER_M } from '../js/constants.js';
 import { appleBox } from '../js/apple.js';
+import { LEVEL_M } from '../js/levels.js';
 
 function setup() {
   const c = document.createElement('canvas');
@@ -254,7 +255,7 @@ test('game: the shield bubble is drawn while C is held in a level-5 fight (and n
   game.start('T', 1); game.skipIntro(); game.update();
   const st = game.debug.state;
   game.debug.jumpTo(5, 300);
-  st.nextFightAt = 4 * 1000 + 300.5;
+  st.nextFightAt = 4 * LEVEL_M + 300.5;
   for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
   assert(st.apple && st.apple.state === 'fight', 'level 5 fight started');
   clearAhead(st); st.world.steps = []; st.apple.atk.cd = 99999; // no blobs, nothing but flat ground
@@ -275,7 +276,7 @@ test('game: an armoured Apple is drawn in steel, and the life bar shows the armo
   game.start('T', 1); game.skipIntro(); game.update();
   const st = game.debug.state;
   game.debug.jumpTo(9, 300);
-  st.nextFightAt = 8 * 1000 + 300.5;
+  st.nextFightAt = 8 * LEVEL_M + 300.5;
   for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
   assert(st.apple && st.apple.state === 'fight', 'level 9 fight started');
   assert(st.apple.armour > 0, 'this Apple is armoured');
@@ -296,7 +297,7 @@ test('game: a booster capsule, a lobbed bottle with its shadow and power bullets
   game.start('T', 1); game.skipIntro(); game.update();
   const st = game.debug.state;
   game.debug.jumpTo(13, 300);
-  st.nextFightAt = 12 * 1000 + 300.5;
+  st.nextFightAt = 12 * LEVEL_M + 300.5;
   for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
   assert(st.apple && st.apple.state === 'fight', 'level 13 fight started');
   clearAhead(st); st.world.steps = []; st.apple.atk.cd = 99999;
@@ -322,7 +323,7 @@ test('game: the boss is drawn on his war-carpet with the phase on the life bar, 
   const st = game.debug.state;
   st.lives = 99;
   const run = (n) => { for (let i = 0; i < n; i++) { st.invuln = 999; game.update(); } };
-  game.debug.jumpTo(20, 999);
+  game.debug.jumpTo(20, LEVEL_M - 1);
   for (let i = 0; i < 2000 && !(st.apple && st.apple.state === 'fight'); i++) run(1);
   assert(st.boss && st.apple && st.apple.state === 'fight', 'the boss is fighting');
   const a = st.apple;

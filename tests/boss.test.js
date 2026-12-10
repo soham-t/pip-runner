@@ -1,6 +1,6 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
-import { BOSS_PHASES, bossCfg } from '../js/levels.js';
+import { BOSS_PHASES, bossCfg, LEVEL_M } from '../js/levels.js';
 import { planAttack } from '../js/fight.js';
 import { APPLE_START_GAP, POINTS, GROUND_Y } from '../js/constants.js';
 import { headless, step, bossFight, fightAt, clearCourse } from './headless.js';
@@ -25,9 +25,9 @@ test('boss: phase 1 rapid blobs, phase 2 adds bursts, phase 3 everything', () =>
   eq(bossCfg(3).warn, 22);
 });
 
-test('boss: at the 20 km mark the fortress arena starts and the boss warns', () => {
+test('boss: at the 10 km mark the fortress arena starts and the boss warns', () => {
   const r = headless();
-  r.game.debug.jumpTo(20, 999);
+  r.game.debug.jumpTo(20, LEVEL_M - 1);
   step(r, 20);
   assert(r.st.boss && r.st.boss.phase === 1, 'boss started');
   eq(r.st.fight, 'warn');
@@ -75,7 +75,7 @@ test('boss: beating phase 3 crashes the carpet and wins the run: +5000 and champ
   assert(o.stats.score >= Math.floor(o.stats.distanceM) + POINTS.boss);
 });
 
-test('boss: after the level-20 fight no level-21 fight is booked; the next fight is the boss at 20 km', () => {
+test('boss: after the level-20 fight no level-21 fight is booked; the next fight is the boss at 10 km', () => {
   const r = headless();
   const a = fightAt(r, 20);
   const st = r.st;
@@ -84,10 +84,10 @@ test('boss: after the level-20 fight no level-21 fight is booked; the next fight
   for (let i = 0; i < 600 && st.fight !== 'none'; i++) step(r);
   eq(st.fight, 'none', 'the level-20 fight ended');
   eq(st.nextFightAt, Infinity, 'no fight booked past the last level');
-  r.game.debug.jumpTo(20, 999);
+  r.game.debug.jumpTo(20, LEVEL_M - 1);
   eq(st.nextFightAt, Infinity, 'jumping late into level 20 books nothing either');
   step(r, 20);
-  assert(st.boss && st.boss.phase === 1, 'the boss comes at 20 km');
+  assert(st.boss && st.boss.phase === 1, 'the boss comes at 10 km');
   eq([st.fightLevel, st.level], [20, 20]);
 });
 

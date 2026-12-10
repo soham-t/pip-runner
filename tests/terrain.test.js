@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import { GROUND_Y, PIP_X, PIP_W, PIP_H } from '../js/constants.js';
-import { levelSpec, levelAtX, GATE_PX } from '../js/levels.js';
+import { levelSpec, levelAtX, levelStartX, GATE_PX, LEVEL_M } from '../js/levels.js';
 import { createWorld, generateUntil, hazardSpacing, supportsAt, maxGapWidth, FULL_JUMP } from '../js/world.js';
 import { createBody, stepBody } from '../js/physics.js';
 import { groundTopAt, faceHit, stepBlocks, STEP_MAX_TOTAL, poolLayout, bobFloats, FLOAT_TOP, FLOAT_BOB } from '../js/terrain.js';
@@ -25,15 +25,15 @@ export function formations(steps) {
 
 test('terrain: no steps in level 1; steps from level 2', () => {
   for (let seed = 1; seed <= 5; seed++) {
-    const w = leveled(seed, 4 * 50000);
-    assert(w.steps.every((q) => q.x >= 50000), `seed ${seed}: a step in level 1`);
+    const w = leveled(seed, 4 * levelStartX(2));
+    assert(w.steps.every((q) => q.x >= levelStartX(2)), `seed ${seed}: a step in level 1`);
     assert(w.steps.length > 0, `seed ${seed}: no steps in levels 2-4`);
   }
 });
 
 test('terrain: every step face is within its level cap; tops never above GROUND_Y − 150', () => {
   for (let seed = 1; seed <= 5; seed++) {
-    for (const f of formations(leveled(seed, 21 * 50000).steps)) {
+    for (const f of formations(leveled(seed, 21 * levelStartX(2)).steps)) {
       const cap = levelSpec(levelAtX(f.start)).stepCap;
       let prev = 0;
       for (const q of f.blocks) {
@@ -47,7 +47,7 @@ test('terrain: every step face is within its level cap; tops never above GROUND_
 
 test('terrain: each tier is a full spacing long, with run-up and landing room clear', () => {
   for (let seed = 1; seed <= 5; seed++) {
-    const w = leveled(seed, 21 * 50000);
+    const w = leveled(seed, 21 * levelStartX(2));
     const hazards = [...w.gaps, ...w.obstacles, ...w.platforms];
     for (const f of formations(w.steps)) {
       const sp = levelSpec(levelAtX(f.start)).speed;
@@ -112,7 +112,7 @@ test('terrain: pushed off the left edge costs one life and puts Pip on top of th
 
 test('terrain: walking into a face during the speed ease after a level mark only pushes', () => {
   const r = headless();
-  r.game.debug.jumpTo(2, 999.5);
+  r.game.debug.jumpTo(2, LEVEL_M - 0.5);
   const faceX = faceAhead(r, 40, 60);
   const lives = r.st.lives;
   r.input.press('right');
@@ -135,7 +135,7 @@ test('terrain: a jump clears a 90 px face and lands on top', () => {
 
 test('terrain: water pools from level 13, lava from 17, none before', () => {
   for (let seed = 1; seed <= 4; seed++) {
-    const w = leveled(seed, 21 * 50000);
+    const w = leveled(seed, 21 * levelStartX(2));
     for (const g of w.gaps) {
       const n = levelAtX(g.x);
       if (g.kind === 'water') assert(n >= 13 && n <= 16, `seed ${seed}: water in level ${n}`);
@@ -147,7 +147,7 @@ test('terrain: water pools from level 13, lava from 17, none before', () => {
 
 test('terrain: pools are wider than a jump but every hop is within a jump', () => {
   for (let seed = 1; seed <= 5; seed++) {
-    const w = leveled(seed, 21 * 50000);
+    const w = leveled(seed, 21 * levelStartX(2));
     for (const pool of w.gaps.filter((g) => g.kind === 'water' || g.kind === 'lava')) {
       const hopMax = maxGapWidth(levelSpec(levelAtX(pool.x)).speed);
       assert(pool.w <= 2.5 * hopMax + 1e-6, `seed ${seed}: pool ${Math.round(pool.w)} wide`);
@@ -161,7 +161,7 @@ test('terrain: pools are wider than a jump but every hop is within a jump', () =
 });
 
 test('terrain: floats match the world: logs and pads, piers and crates, stones', () => {
-  const w = leveled(2, 21 * 50000);
+  const w = leveled(2, 21 * levelStartX(2));
   const kindsIn = (lo, hi) => new Set(w.platforms.filter((p) => p.pool && levelAtX(p.x) >= lo && levelAtX(p.x) <= hi).map((p) => p.kind));
   for (const k of kindsIn(13, 14)) assert(['log', 'pad'].includes(k), `River Delta float ${k}`);
   for (const k of kindsIn(15, 16)) assert(['pier', 'crate'].includes(k), `Docks float ${k}`);
@@ -213,9 +213,9 @@ test('terrain: falling into a pool costs a life and respawns Pip past it', () =>
 // Review focus 1: gates are flat, so a level change never happens over a pool or on a float.
 test('terrain: no pool or float ever touches a level gate (so a level change never drops Pip)', () => {
   for (let seed = 1; seed <= 4; seed++) {
-    const w = leveled(seed, 21 * 50000);
+    const w = leveled(seed, 21 * levelStartX(2));
     for (let n = 13; n <= 20; n++) {
-      const m = (n - 1) * 50000;
+      const m = (n - 1) * levelStartX(2);
       for (const o of [...w.gaps, ...w.platforms]) {
         assert(o.x + o.w <= m - GATE_PX / 2 || o.x >= m + GATE_PX / 2, `seed ${seed}: ${o.kind ?? 'platform'} at ${Math.round(o.x)} inside gate ${m}`);
       }

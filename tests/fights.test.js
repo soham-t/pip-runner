@@ -1,8 +1,8 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
-import { levelSpec, fightAtM } from '../js/levels.js';
+import { levelSpec, fightAtM, LEVEL_M } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
-import { GROUND_Y } from '../js/constants.js';
+import { GROUND_Y, PX_PER_M } from '../js/constants.js';
 import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, POWER_FRAMES } from '../js/fight.js';
 import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
@@ -20,18 +20,18 @@ test('fights: Apple comes better prepared level by level', () => {
   eq(A(1).lifeCap, 50);
 });
 
-test('fights: each level has one fight 450-600 m into it', () => {
+test('fights: each level has one fight 225-300 m into it', () => {
   const rng = mulberry32(3);
   for (let i = 0; i < 500; i++) {
     const n = 1 + (i % 20);
     const m = fightAtM(rng, n);
-    assert(m >= (n - 1) * 1000 + 450 && m <= (n - 1) * 1000 + 600, `level ${n}: ${m} m`);
+    assert(m >= (n - 1) * 500 + 225 && m <= (n - 1) * 500 + 300, `level ${n}: ${m} m`);
   }
 });
 
 test('fights: a run starts with the level 1 fight booked; finishing a fight books the next level', () => {
   const r = headless(4);
-  assert(r.st.nextFightAt >= 450 && r.st.nextFightAt <= 600, `first fight at ${r.st.nextFightAt} m`);
+  assert(r.st.nextFightAt >= 225 && r.st.nextFightAt <= 300, `first fight at ${r.st.nextFightAt} m`);
   const a = fightAt(r, 4);
   eq(r.st.fightLevel, 4);
   eq(a.creep, levelSpec(4).apple.creep);
@@ -39,13 +39,13 @@ test('fights: a run starts with the level 1 fight booked; finishing a fight book
   a.life = 0;
   for (let i = 0; i < 400 && r.st.fight !== 'none'; i++) step(r);
   eq(r.st.fight, 'none');
-  assert(r.st.nextFightAt >= 4450 && r.st.nextFightAt <= 4600, `next fight at ${r.st.nextFightAt} m`);
+  assert(r.st.nextFightAt >= 2225 && r.st.nextFightAt <= 2300, `next fight at ${r.st.nextFightAt} m`);
 });
 
 test('fights: the fight starts as soon as Pip passes the booked distance', () => {
   const r = headless();
   r.game.debug.jumpTo(6, 440);
-  r.st.nextFightAt = 5000 + 441;
+  r.st.nextFightAt = 5 * LEVEL_M + 441;
   step(r, Math.ceil((1 * 50) / r.st.speed) - 1);
   eq(r.st.fight, 'none');
   step(r, 2);
@@ -55,7 +55,7 @@ test('fights: the fight starts as soon as Pip passes the booked distance', () =>
 test('fights: arenas have only small pits, platforms and coins', () => {
   for (let seed = 1; seed <= 4; seed++) {
     const w = createWorld(mulberry32(seed), { leveled: true });
-    generateUntil(w, 12 * 50000 + 2000);
+    generateUntil(w, 12 * LEVEL_M * PX_PER_M + 2000);
     const from = w.nextX;
     w.spawnHazards = false;
     generateUntil(w, from + 30000);
@@ -90,7 +90,7 @@ test('fights: the warning waits until steps on screen have passed Pip', () => {
   const st = r.st;
   st.world.steps.push({ x: st.scrollX, w: 900, h: 40 }); // Pip is standing on it
   st.pip.y = GROUND_Y - 40 - st.pip.h;
-  st.nextFightAt = 2000 + 300.1;
+  st.nextFightAt = 2 * LEVEL_M + 300.1;
   step(r, 130);
   eq(st.fight, 'warn', 'still warning while the step is ahead');
   for (let i = 0; i < 400 && st.fight === 'warn'; i++) step(r);
