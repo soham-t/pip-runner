@@ -1,5 +1,5 @@
 // Apple's attacks and Pip's shield. Pure state helpers on plain objects; game.js wires them up.
-import { W, GROUND_Y, GUN_Y_OFFSET, SHOT_COOLDOWN_MS, FRAME_MS, SHIELD_MAX, SHIELD_DRAIN, SHIELD_RECHARGE, SHIELD_RELOCK, LOW_TOP } from './constants.js';
+import { W, GROUND_Y, GUN_Y_OFFSET, PIP_H, SHOT_COOLDOWN_MS, FRAME_MS, SHIELD_MAX, SHIELD_DRAIN, SHIELD_RECHARGE, SHIELD_RELOCK, LOW_TOP } from './constants.js';
 import { randInt } from './rng.js';
 
 export const BLOB_SPEED = 7;
@@ -142,7 +142,10 @@ export function fireVolley(tier, pip) {
   const { dmg, push } = GUN_TIERS[tier];
   const power = tier === MAX_TIER;
   const x = pip.x + pip.w + (power ? 14 : 18);
-  const y = pip.y + GUN_Y_OFFSET - (power ? 2 : 0);
+  // The gun stays at a standing small Pip's height when the box is shorter (crouched), so a crouched
+  // shot still reaches Apple. Big Pip standing is taller and fires from his own top, as before.
+  const top = pip.y + pip.h - Math.max(pip.h, PIP_H);
+  const y = top + GUN_Y_OFFSET - (power ? 2 : 0);
   const bullet = (dy, vy = 0) => ({ x, y: y + dy, w: power ? 18 : 12, h: power ? 9 : 5, vy, dmg, push, power, high: vy < 0 });
   if (tier <= 1) return [bullet(0)];
   if (tier === 2) return [bullet(-6), bullet(6)];

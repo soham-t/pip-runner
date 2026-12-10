@@ -533,6 +533,26 @@ test('fights: a low rocket hits a crouched Pip and passes under a jumping one', 
   eq(hop.st.lives, 3);
 });
 
+test('fights: a crouched Pip fires from standing gun height, so his shots still hit Apple', () => {
+  const dmg = (tier, crouch) => {
+    const { r, a, st } = duelAt(13);
+    a.atk.cd = 1e9; a.life = 1e6; a.armour = 0;
+    st.gun = tier;
+    if (crouch) r.input.press('crouch');
+    r.input.press('action');
+    const l0 = a.life;
+    live(r, 240);
+    if (crouch) assert(st.crouching, 'Pip is crouched');
+    return l0 - a.life;
+  };
+  for (const tier of [0, 3]) {
+    const stand = dmg(tier, false);
+    const duck = dmg(tier, true);
+    assert(stand > 0, `tier ${tier}: standing shots land`);
+    assert(duck >= 0.8 * stand, `tier ${tier}: crouched ${duck} vs standing ${stand}`);
+  }
+});
+
 test('fights: the shield blocks a rocket for 63 energy; a rocket hit drops a gun tier', () => {
   const sh = rocketDuel('high');
   sh.r.input.press('shield');
