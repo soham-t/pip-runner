@@ -7,11 +7,13 @@ export const MAGNET_R = 200;
 export const COMBO_IDLE = 300;
 const COMBO_STEPS = [[70, 5], [45, 4], [25, 3], [10, 2]];
 
-export function rollPowerup(rng) {
+// heartShare: the level's share of hearts (spec §3.1). Magnet and double keep 30 % each; the star
+// gets whatever hearts give up, since it is the other power-up that helps Pip survive.
+export function rollPowerup(rng, heartShare = 0.2) {
   const r = rng();
   if (r < 0.3) return 'magnet';
   if (r < 0.6) return 'double';
-  if (r < 0.8) return 'star';
+  if (r < 1 - heartShare) return 'star';
   return 'heart';
 }
 

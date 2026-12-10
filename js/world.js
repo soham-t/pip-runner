@@ -26,6 +26,14 @@ export function maxGapWidth(speed) {
   return speed * FULL_JUMP.airFrames * 0.8 - PIP_W;
 }
 
+// The clear run after a segment in a leveled world (spec §3.1): a full jump plus `react` frames.
+export function segmentGap(speed, react) {
+  return speed * (FULL_JUMP.airFrames + react);
+}
+
+// Fight arenas keep today's pacing, so the course tuning never moves fight balance (plan ruling R3).
+const arenaSpacing = (n) => +Math.max(1, 1.6 - 0.04 * (n - 1)).toFixed(2);
+
 const GATE_HALF = GATE_PX / 2;
 const LEVEL_PX = levelStartX(2); // one level in px
 const EASE_PX = 2000; // just after a level mark Pip is still speeding up, so widths use the slower speed
@@ -78,25 +86,48 @@ function addSegment(world, g) {
     else addCoinRun(world);
     return;
   }
-  if (g.lv) { // leveled worlds roll once more for the world's own features
-    const f = world.rng();
-    if (g.lv.pool && f < 0.15 && addPool(world, g)) return;
-    if (g.lv.stepCap && f >= 0.15 && f < 0.35 && addSteps(world, g)) return;
-    if (g.lv.platformBoost && f >= 0.35 && f < 0.45) { addPlatform(world, g); return; }
+  if (!g.lv) { // the original endless mix: keep exactly as it is (world.test.js pins it)
+    if (roll < 0.15) addCoinRun(world);
+    else if (roll < 0.27) addPlatform(world, g);
+    else if (roll < 0.42) addGap(world, g);
+    else if (roll < 0.57) addObstacle(world, g, 'spikes');
+    else if (roll < 0.7) addObstacle(world, g, 'barrel');
+    else if (roll < 0.85) addObstacle(world, g, 'wall');
+    else addObstacle(world, g, 'grumble');
+    return;
   }
-  if (roll < 0.15) addCoinRun(world);
-  else if (roll < 0.27) addPlatform(world, g);
-  else if (roll < 0.42) addGap(world, g);
-  else if (roll < 0.57) addObstacle(world, g, 'spikes');
-  else if (roll < 0.7) addObstacle(world, g, 'barrel');
-  else if (roll < 0.85) addObstacle(world, g, 'wall');
-  else addObstacle(world, g, 'grumble');
+  const f = world.rng(); // leveled worlds roll once more for the world's own features
+  if (g.lv.pool && f < 0.15 && addPool(world, g)) return;
+  if (g.lv.stepCap && f >= 0.15 && f < 0.35 && addSteps(world, g)) return;
+  if (g.lv.platformBoost && f >= 0.35 && f < 0.45) { addPlatform(world, g); return; }
+  const c = g.lv.course;
+  if (roll >= c.hazardShare) { // a breather: coins or a plain platform, in today's 55 : 45 ratio
+    if (world.rng() < 0.55) addCoinRun(world); else addPlatform(world, g);
+    return;
+  }
+  addHazard(world, g, pickHazard(world.rng, c));
+}
+
+// One hazard type for a leveled segment (spec §3.1): pits a fifth of the time, then walls and
+// Grumbles at the level's punch share, then spikes or a barrel in today's 54 : 46 ratio.
+// noBarrel: chains never put a barrel after another piece (plan ruling R2).
+function pickHazard(rng, c, noBarrel = false) {
+  if (rng() < 0.2) return 'pit';
+  if (rng() < c.punchShare) return rng() < 0.5 ? 'wall' : 'grumble';
+  if (noBarrel) return 'spikes';
+  return rng() < 0.54 ? 'spikes' : 'barrel';
+}
+
+function addHazard(world, g, type) {
+  if (type === 'pit') addGap(world, g);
+  else addObstacle(world, g, type);
 }
 
 function after(world, end, g) {
-  const factor = g.lv ? g.lv.spacing : 1;
-  world.nextX = end + hazardSpacing(g.speed) * factor + world.rng() * g.speed * 60;
-  if (g.lv) placeExtras(world, end, world.nextX);
+  if (!g.lv) { world.nextX = end + hazardSpacing(g.speed) + world.rng() * g.speed * 60; return; }
+  if (!world.spawnHazards) world.nextX = end + hazardSpacing(g.speed) * arenaSpacing(g.lv.n) + world.rng() * g.speed * 60;
+  else world.nextX = end + segmentGap(g.speed, g.lv.course.react) + world.rng() * g.speed * 30;
+  placeExtras(world, end, world.nextX);
 }
 
 export const inGate = (x, margin) => Math.abs(x - Math.round(x / LEVEL_PX) * LEVEL_PX) < GATE_HALF + margin;
@@ -106,7 +137,7 @@ export function placeExtras(world, a, b) {
   if (!world.spawnHazards) return;
   const mid = (a + b) / 2;
   if (a >= world.nextItemX && !inGate(mid, 40)) {
-    world.items.push({ x: mid - 15, y: GROUND_Y - 130, w: 30, h: 30, kind: rollPowerup(world.rng), taken: false });
+    world.items.push({ x: mid - 15, y: GROUND_Y - 130, w: 30, h: 30, kind: rollPowerup(world.rng, levelSpec(levelAtX(mid)).course.heartShare), taken: false });
     world.nextItemX = a + nextItemM(world.rng) * PX_PER_M;
   }
   if (a >= world.nextDoorX) {

@@ -1,10 +1,11 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import {
-  createWorld, generateUntil, hazardSpacing, maxGapWidth, FULL_JUMP,
+  createWorld, generateUntil, hazardSpacing, maxGapWidth, FULL_JUMP, segmentGap,
   clearHazardsBeyond, supportsAt, gapAt, prune, PUNCHABLE,
 } from '../js/world.js';
-import { GROUND_Y, PLATFORM_Y, PIP_H, PIP_W, WALL_H, GRUMBLE_H } from '../js/constants.js';
+import { GROUND_Y, PLATFORM_Y, PIP_H, PIP_W, WALL_H, GRUMBLE_H, PX_PER_M } from '../js/constants.js';
+import { levelSpec, levelAtX } from '../js/levels.js';
 
 const SPEEDS = [4, 7, 10];
 function build(seed, speed, until = 20000, hazards = true) {
@@ -101,4 +102,25 @@ test('world: prune drops things behind the camera and taken coins', () => {
   assert(w.obstacles.every((o) => o.x + o.w > 3000));
   assert(w.gaps.every((g) => g.x + g.w > 3000));
   assert(w.coins.every((c) => !c.taken && c.x > 2980));
+});
+
+test('world: in leveled worlds every hazard gets its level\'s room: speed × (airFrames + react)', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = createWorld(mulberry32(seed), { leveled: true });
+    generateUntil(w, 20 * 500 * PX_PER_M);
+    const hz = [...w.obstacles, ...w.gaps, ...w.platforms.filter((p) => !p.pool)].sort((a, b) => a.x - b.x);
+    for (let i = 1; i < hz.length; i++) {
+      const a = hz[i - 1]; const b = hz[i];
+      if (a.chain !== undefined && a.chain === b.chain) continue; // chain pieces follow spec §3.2 (Task 2)
+      const L = levelSpec(levelAtX(a.x));
+      const space = b.x - (a.x + a.w);
+      assert(space >= segmentGap(L.speed, L.course.react) - 1e-6,
+        `seed ${seed} level ${L.n}: only ${space.toFixed(1)} px after a ${a.type ?? a.kind}`);
+    }
+  }
+});
+
+test('world: segmentGap is a full jump plus the reaction frames', () => {
+  eq(segmentGap(5, 40), 5 * (FULL_JUMP.airFrames + 40));
+  eq(segmentGap(9.7, 12), 9.7 * (FULL_JUMP.airFrames + 12));
 });

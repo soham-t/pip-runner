@@ -34,17 +34,29 @@ export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 // tests/robots.test.js: a good player must win every fight with ≥ 80 px to spare; a player who
 // fires half the time must lose most fights from level 5. Armour only where spec §5.2 puts it.
 export const APPLE_TUNE = [
-  { creep: 2.39, lifeBonus: 0, armour: 0 }, { creep: 2.39, lifeBonus: 0, armour: 0 },
-  { creep: 2.39, lifeBonus: 1, armour: 0 }, { creep: 2.39, lifeBonus: 1, armour: 0 },
-  { creep: 2.39, lifeBonus: 2, armour: 0 }, { creep: 2.39, lifeBonus: 2, armour: 0 },
-  { creep: 2.39, lifeBonus: 3, armour: 0 }, { creep: 2.39, lifeBonus: 3, armour: 0 },
-  { creep: 2.39, lifeBonus: 2, armour: 6 }, { creep: 2.39, lifeBonus: 2, armour: 0 },
-  { creep: 2.39, lifeBonus: 2, armour: 6 }, { creep: 2.39, lifeBonus: 2, armour: 0 },
-  { creep: 2.39, lifeBonus: 1, armour: 6 }, { creep: 2.39, lifeBonus: 1, armour: 0 },
-  { creep: 2.39, lifeBonus: 1, armour: 6 }, { creep: 2.39, lifeBonus: 1, armour: 0 },
-  { creep: 2.39, lifeBonus: 0, armour: 4 }, { creep: 2.39, lifeBonus: 0, armour: 4 },
-  { creep: 2.39, lifeBonus: 0, armour: 3 }, { creep: 2.42, lifeBonus: 0, armour: 3 },
+  { creep: 2.31, lifeBonus: 0, armour: 0 }, { creep: 2.31, lifeBonus: 0, armour: 0 },
+  { creep: 2.31, lifeBonus: 1, armour: 0 }, { creep: 2.31, lifeBonus: 1, armour: 0 },
+  { creep: 2.31, lifeBonus: 2, armour: 0 }, { creep: 2.31, lifeBonus: 2, armour: 0 },
+  { creep: 2.31, lifeBonus: 3, armour: 0 }, { creep: 2.31, lifeBonus: 3, armour: 0 },
+  { creep: 2.31, lifeBonus: 2, armour: 6 }, { creep: 2.31, lifeBonus: 2, armour: 0 },
+  { creep: 2.31, lifeBonus: 2, armour: 6 }, { creep: 2.31, lifeBonus: 2, armour: 0 },
+  { creep: 2.31, lifeBonus: 1, armour: 6 }, { creep: 2.31, lifeBonus: 1, armour: 0 },
+  { creep: 2.31, lifeBonus: 1, armour: 6 }, { creep: 2.31, lifeBonus: 1, armour: 0 },
+  { creep: 2.31, lifeBonus: 0, armour: 4 }, { creep: 2.31, lifeBonus: 0, armour: 4 },
+  { creep: 2.31, lifeBonus: 0, armour: 3 }, { creep: 2.42, lifeBonus: 0, armour: 3 },
 ];
+
+// The course's difficulty, one row per level (index 0 = level 1), spec §3.1. The columns sit on
+// their own lines so tuning edits one line. The course robots that check these rows come in a later task.
+const REACT = [40, 40, 40, 32, 31, 30, 29, 28, 27, 26, 24, 23, 21, 20, 18, 17, 15, 14, 13, 12];
+const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.76, 0.77, 0.78, 0.79, 0.8, 0.82, 0.83, 0.84, 0.85, 0.86, 0.87, 0.88, 0.89, 0.9, 0.9, 0.91, 0.92];
+const CHAIN = [0, 0, 0, 0.15, 0.18, 0.21, 0.25, 0.28, 0.31, 0.35, 0.38, 0.41, 0.44, 0.47, 0.5, 0.52, 0.54, 0.56, 0.58, 0.6];
+const CHAIN_MAX = [0, 0, 0, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4];
+const PUNCH_SHARE = [0.5, 0.5, 0.5, 0.5, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.58, 0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65];
+const HEART_SHARE = [0.2, 0.2, 0.2, 0.18, 0.17, 0.16, 0.14, 0.13, 0.12, 0.1, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
+export const COURSE_TUNE = REACT.map((react, i) => ({
+  react, hazardShare: HAZARD_SHARE[i], chain: CHAIN[i], chainMax: CHAIN_MAX[i], punchShare: PUNCH_SHARE[i], heartShare: HEART_SHARE[i],
+}));
 
 export function levelSpec(n) {
   const world = Math.floor((n - 1) / 2);
@@ -58,7 +70,7 @@ export function levelSpec(n) {
     world,
     worldName: WORLDS[world].name,
     speed: +(4 + 0.3 * (n - 1)).toFixed(2),
-    spacing: +Math.max(1, 1.6 - 0.04 * (n - 1)).toFixed(2),
+    course: COURSE_TUNE[n - 1],
     stepCap,
     pool: n >= 17 ? 'lava' : n >= 13 ? 'water' : null,
     floatKinds: FLOATS[id] ?? [],

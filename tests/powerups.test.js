@@ -5,8 +5,8 @@ import {
   createCombo, comboMult, comboAdd, comboTick, comboReset,
 } from '../js/powerups.js';
 import { createWorld, generateUntil } from '../js/world.js';
-import { GATE_PX, levelStartX } from '../js/levels.js';
-import { GROUND_Y, POINTS, WALL_W, WALL_H } from '../js/constants.js';
+import { GATE_PX, levelStartX, levelAtX } from '../js/levels.js';
+import { GROUND_Y, POINTS, WALL_W, WALL_H, PX_PER_M } from '../js/constants.js';
 import { headless, step } from './headless.js';
 
 test('powerups: chances are 30 / 30 / 20 / 20', () => {
@@ -123,4 +123,35 @@ test('powerups: the combo multiplies coin points and resets when Pip is hit', ()
   st.world.obstacles.push({ type: 'spikes', x: st.scrollX + st.pip.x, y: GROUND_Y - 30, w: 60, h: 30, alive: true, hitPip: false, punchable: false });
   r.game.update();
   eq(st.combo.chain, 0);
+});
+
+test('powerups: hearts follow heartShare; the rest of their share goes to the star', () => {
+  const count = (share) => {
+    const rng = mulberry32(2);
+    const n = { magnet: 0, double: 0, star: 0, heart: 0 };
+    for (let i = 0; i < 20000; i++) n[rollPowerup(rng, share)]++;
+    return n;
+  };
+  const late = count(0.05);
+  const near = (n, k, p) => assert(Math.abs(n[k] / 20000 - p) < 0.02, `${k}: ${n[k] / 200}%`);
+  near(late, 'heart', 0.05); near(late, 'star', 0.35); near(late, 'magnet', 0.3); near(late, 'double', 0.3);
+  eq(count(0.2), count(undefined), 'the default is today\'s 20 %');
+});
+
+test('powerups: the course uses each level\'s heart share (hearts are rare late)', () => {
+  const early = { hearts: 0, all: 0 };
+  const late = { hearts: 0, all: 0 };
+  for (let seed = 1; seed <= 30; seed++) {
+    const w = createWorld(mulberry32(seed), { leveled: true });
+    generateUntil(w, 20 * 500 * PX_PER_M);
+    for (const it of w.items) {
+      const n = levelAtX(it.x);
+      const bin = n <= 3 ? early : n >= 15 ? late : null;
+      if (!bin) continue;
+      bin.all++;
+      if (it.kind === 'heart') bin.hearts++;
+    }
+  }
+  assert(early.hearts / early.all > 0.1, `levels 1-3: ${early.hearts}/${early.all} hearts`);
+  assert(late.hearts / late.all < 0.12, `levels 15-20: ${late.hearts}/${late.all} hearts`);
 });

@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import {
-  LEVEL_M, LEVEL_COUNT, GATE_PX, WORLDS, levelAt, levelAtX, levelStartX, levelSpec,
+  LEVEL_M, LEVEL_COUNT, GATE_PX, WORLDS, COURSE_TUNE, levelAt, levelAtX, levelStartX, levelSpec,
 } from '../js/levels.js';
 import { THEMES } from '../js/themes.js';
 import { createWorld, generateUntil, maxGapWidth, nextGateX, widthSpeedAt } from '../js/world.js';
@@ -9,7 +9,7 @@ import { PX_PER_M } from '../js/constants.js';
 
 const LV = LEVEL_M * PX_PER_M; // one level in px
 
-test('levels: 20 levels of 500 m, speed rising 4.0 → 9.7, spacing 1.6 → 1.0', () => {
+test('levels: 20 levels of 500 m, speed rising 4.0 → 9.7', () => {
   eq([LEVEL_M, LEVEL_COUNT, GATE_PX], [500, 20, 400]);
   let prev = 0;
   for (let n = 1; n <= 20; n++) {
@@ -18,7 +18,7 @@ test('levels: 20 levels of 500 m, speed rising 4.0 → 9.7, spacing 1.6 → 1.0'
     prev = L.speed;
   }
   eq([levelSpec(1).speed, levelSpec(20).speed], [4, 9.7]);
-  eq([levelSpec(1).spacing, levelSpec(8).spacing, levelSpec(16).spacing, levelSpec(20).spacing], [1.6, 1.32, 1, 1]);
+  assert(!('spacing' in levelSpec(1)), 'spacing is gone: COURSE_TUNE.react sets the room now');
 });
 
 test('levels: 10 worlds, a new one every 2 levels', () => {
@@ -80,4 +80,26 @@ test('levels: pits stay clearable while Pip speeds up after a level mark', () =>
 test('themes: one backdrop per world, in the same order', () => {
   eq(THEMES.map((t) => t.id), WORLDS.map((w) => w.id));
   for (const t of THEMES) assert(typeof t.back === 'function' && t.ground.top && t.ground.body && t.ground.line, t.id);
+});
+
+test('levels: COURSE_TUNE has a row per level; react falls to 12, shares rise, hearts get rarer', () => {
+  eq(COURSE_TUNE.length, 20);
+  for (let n = 1; n <= 20; n++) eq(levelSpec(n).course, COURSE_TUNE[n - 1], `level ${n} reads its row`);
+  const col = (k) => COURSE_TUNE.map((row) => row[k]);
+  eq(COURSE_TUNE[1], COURSE_TUNE[0], 'levels 1 and 2 match');
+  eq(COURSE_TUNE[2], COURSE_TUNE[0], 'levels 1 and 3 match');
+  assert(COURSE_TUNE[0].react >= 40, 'levels 1-3 keep at least today\'s reaction room');
+  assert(COURSE_TUNE[0].hazardShare <= 0.73, 'levels 1-3 are no denser than today');
+  eq(col('chain').slice(0, 3), [0, 0, 0], 'no chains before level 4');
+  for (let i = 1; i < 20; i++) {
+    assert(col('react')[i] <= col('react')[i - 1], `react rises at level ${i + 1}`);
+    for (const k of ['hazardShare', 'chain', 'chainMax', 'punchShare']) assert(col(k)[i] >= col(k)[i - 1], `${k} drops at level ${i + 1}`);
+    assert(col('heartShare')[i] <= col('heartShare')[i - 1], `heartShare rises at level ${i + 1}`);
+  }
+  assert(col('react').every((r) => r >= 12), 'react never below 12 frames');
+  for (let n = 4; n <= 20; n++) {
+    const m = COURSE_TUNE[n - 1].chainMax;
+    assert(m >= 2 && m <= 4, `chainMax ${m} at level ${n}`);
+  }
+  assert(col('hazardShare')[19] >= 0.85 && col('hazardShare')[19] <= 0.95, 'level 20 is nearly all hazards');
 });
