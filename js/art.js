@@ -424,6 +424,40 @@ export function drawPlatform(ctx, b) {
   ctx.fillRect(b.x, b.y + b.h - 2, b.w, 2);
 }
 
+// The power brick row: plain stone-red bricks; the glowing one pulses gold with a sprout mark.
+export function drawBrickRow(ctx, b, glowX, t) {
+  const bw = b.w / 3;
+  for (let i = 0; i < 3; i++) {
+    const x = b.x + i * bw;
+    const glowing = glowX !== null && Math.abs(x - glowX) < 1;
+    if (glowing) {
+      ctx.fillStyle = `rgba(255,225,74,${0.35 + 0.2 * Math.sin(t * 0.15)})`;
+      rr(ctx, x - 6, b.y - 6, bw + 12, b.h + 12, 8); ctx.fill();
+      ctx.fillStyle = '#f2b632'; ctx.fillRect(x, b.y, bw, b.h);
+      ctx.fillStyle = '#3f9a3a';
+      ctx.fillRect(x + bw / 2 - 2, b.y + 10, 4, 14);
+      ctx.beginPath(); ctx.ellipse(x + bw / 2 - 7, b.y + 11, 7, 4, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + bw / 2 + 7, b.y + 11, 7, 4, 0.5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#9a4a3a'; ctx.fillRect(x, b.y, bw, b.h);
+      ctx.fillStyle = '#6e3024'; ctx.fillRect(x, b.y + b.h / 2 - 1, bw, 2); ctx.fillRect(x + bw / 2 - 1, b.y, 2, b.h / 2);
+    }
+    ctx.strokeStyle = '#4a1e16'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, b.y + 1, bw - 2, b.h - 2);
+  }
+}
+
+// The grow seed: a glowing green seed with a sprout on top.
+export function drawSeed(ctx, b, t) {
+  const cx = b.x + b.w / 2; const cy = b.y + b.h / 2 + 3;
+  ctx.fillStyle = `rgba(124,255,107,${0.3 + 0.2 * Math.sin(t * 0.2)})`;
+  ctx.beginPath(); ctx.arc(cx, cy, b.w * 0.75, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#8b5a2b'; ctx.beginPath(); ctx.ellipse(cx, cy + 2, b.w / 2 - 2, b.h / 2 - 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3fbf3a';
+  ctx.fillRect(cx - 1, b.y, 3, 8);
+  ctx.beginPath(); ctx.ellipse(cx - 5, b.y + 2, 5, 3, -0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + 5, b.y + 2, 5, 3, 0.4, 0, Math.PI * 2); ctx.fill();
+}
+
 const FLOAT_COLORS = {
   log: ['#8b5a2b', '#5c3a1a'], pad: ['#3fae3a', '#2a7a26'], pier: ['#a07a4a', '#6a4e30'],
   crate: ['#c9934a', '#7a5520'], stone: ['#6a6a72', '#3a3a40'],

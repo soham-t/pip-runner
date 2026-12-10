@@ -10,9 +10,9 @@ export function createBody(x, y, w, h) {
   return { x, y, w, h, vy: 0, onGround: true, holdFrames: 0 };
 }
 
-export function startJump(body) {
+export function startJump(body, v = JUMP_V) {
   if (!body.onGround) return false;
-  body.vy = JUMP_V;
+  body.vy = v;
   body.onGround = false;
   body.holdFrames = 0;
   return true;
@@ -81,9 +81,9 @@ export function ledgeContact(ledges, prev, cur) {
 }
 
 // Simulates one jump from flat ground. path[i] = feet height above ground after frame i+1.
-export function jumpProfile(held) {
+export function jumpProfile(held, v = JUMP_V) {
   const b = createBody(0, GROUND_Y - 10, 10, 10);
-  startJump(b);
+  startJump(b, v);
   let frames = 0;
   let maxHeight = 0;
   const path = [];

@@ -1,4 +1,5 @@
 import * as C from './constants.js';
+import { createSeed, stepSeed } from './grow.js';
 import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize, ledgeContact } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
@@ -28,6 +29,7 @@ const BREATHER = 180;
 const CRASH = 120;
 const VICTORY_FRAMES = 180;
 const TIP_FRAMES = 240;
+const GROW_FRAMES = 20;
 const toFrames = (ms) => Math.round(ms / C.FRAME_MS);
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
 
@@ -89,7 +91,7 @@ export function createGame(ctx, input, { onGameOver }) {
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
       prevFeet: C.GROUND_Y, squashes: [],
       crouching: false,
-      energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null,
+      energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null, big: false, growT: 0, seeds: [],
     };
     st.nextFightAt = fightAtM(rng, 1);
     return st;
@@ -133,7 +135,7 @@ export function createGame(ctx, input, { onGameOver }) {
     prune(w, s.scrollX - 200);
 
     const fighting = isFighting();
-    if (input.consume('jump') && startJump(p)) sfx.jump();
+    if (input.consume('jump') && startJump(p, s.big ? C.BIG_JUMP_V : C.JUMP_V)) sfx.jump();
     const tapped = input.consume('action');
     if (s.punchT > 0) s.punchT--;
     if (s.punchCd > 0) s.punchCd--;
@@ -167,11 +169,13 @@ export function createGame(ctx, input, { onGameOver }) {
       respawn();
     }
     if (s.invuln > 0) s.invuln--;
+    if (s.growT > 0) s.growT--;
 
     moveFlyers();
     collideObstacles();
     collectCoins();
     collectItems();
+    updateSeeds();
     enterDoors();
     updateNotes();
     updateBullets();
@@ -292,6 +296,7 @@ export function createGame(ctx, input, { onGameOver }) {
   // ---------- run helpers ----------
   function loseLife(force) {
     if (!force && s.invuln > 0) return;
+    if (s.big) setBig(false); // a fall into a pit or a pool costs a life and the size
     comboReset(s.combo);
     s.lives--;
     s.invuln = toFrames(C.INVULN_MS);
@@ -305,9 +310,14 @@ export function createGame(ctx, input, { onGameOver }) {
     }
   }
 
-  // One hit from the course or from Apple (spec §6.2): costs a life unless Pip is invulnerable.
+  // One hit from the course or from Apple (spec §6.2): Big Pip shrinks back instead of losing a life.
   function hurt() {
-    loseLife(false);
+    if (!s.big) { loseLife(false); return; }
+    if (s.invuln > 0) return;
+    setBig(false);
+    s.invuln = toFrames(C.INVULN_MS);
+    comboReset(s.combo);
+    sfx.shrink();
   }
 
   // Move Pip along the screen. Apple's gap is measured from Pip, so shift it to keep Apple in place.
@@ -318,12 +328,21 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function walk(dir) {
-    if (dir) moveTo(Math.min(C.PIP_MAX_X, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
+    if (dir) moveTo(Math.min(C.W / 2 - s.pip.w, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
   }
 
   // Pip's box size for the pose he is in (spec §3).
   function pipSize(crouch) {
+    if (s.big) return { w: C.BIG_W, h: crouch ? C.BIG_CROUCH_H : C.BIG_H };
     return { w: C.PIP_W, h: crouch ? C.CROUCH_H : C.PIP_H };
+  }
+
+  // Grows or shrinks Pip with his feet planted, with a flicker while it happens.
+  function setBig(big) {
+    s.big = big;
+    s.growT = GROW_FRAMES;
+    const { w, h } = pipSize(s.crouching);
+    setSize(s.pip, w, h);
   }
 
   // Crouch while ↓ is held and Pip stands on something; stand up otherwise. Runs after the body
@@ -400,7 +419,7 @@ export function createGame(ctx, input, { onGameOver }) {
     const p = s.pip;
     easeSpeed();
     s.scrollX += s.speed; // distance keeps counting while Pip is up in the sky
-    if (input.consume('jump') && startJump(p)) sfx.jump();
+    if (input.consume('jump') && startJump(p, s.big ? C.BIG_JUMP_V : C.JUMP_V)) sfx.jump();
     input.consume('action');
     walk((input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0));
     const left = b.x + p.x;
@@ -486,8 +505,30 @@ export function createGame(ctx, input, { onGameOver }) {
     p.onGround = true;
   }
 
-  // A brick bonked from below (Task 7: the glowing one gives up its seed).
-  function onBonk() {}
+  // A brick bonked from below: the glowing one cracks and gives up its seed (spec §6.1).
+  function onBonk(L) {
+    const left = s.scrollX + s.pip.x;
+    if (!L.glow || left + s.pip.w <= L.glow.x || left >= L.glow.x + L.glow.w) return;
+    s.seeds.push(createSeed(L.glow.x + L.glow.w / 2, L.y));
+    L.glow = null;
+    sfx.powerup();
+    sparkle(L.x + L.w / 2 - s.scrollX, L.y, '#ffe14a');
+  }
+
+  function updateSeeds() {
+    const p = pipBox();
+    for (const sd of s.seeds) {
+      stepSeed(sd, supportsAt(s.world, sd.x, sd.x + sd.w));
+      if (sd.x + sd.w - s.scrollX < -20) sd.lost = true;
+      if (sd.lost || !aabb(p, { x: sd.x - s.scrollX, y: sd.y, w: sd.w, h: sd.h })) continue;
+      sd.lost = true;
+      if (s.big) { s.points += C.POINTS.seed; sfx.powerup(); s.banner = { text: '+1000', until: s.clock + 60 }; continue; }
+      setBig(true);
+      sfx.grow();
+      sparkle(s.pip.x + s.pip.w / 2, s.pip.y, '#7cff6b');
+    }
+    s.seeds = s.seeds.filter((sd) => !sd.lost);
+  }
 
   function respawn() {
     const p = s.pip;
@@ -663,11 +704,12 @@ export function createGame(ctx, input, { onGameOver }) {
     sfx.appleShot();
   }
 
-  // A hit from Apple's shots: a life (unless Pip is still invulnerable) and, with it, a gun tier.
+  // A hit from Apple's shots: a life or Big Pip's size (unless invulnerable) and, with it, a gun tier.
   function hurtByApple() {
     const lives = s.lives;
+    const big = s.big;
     hurt();
-    if (s.lives < lives) s.gun = Math.max(0, s.gun - 1);
+    if (s.lives < lives || (big && !s.big)) s.gun = Math.max(0, s.gun - 1);
   }
 
   function updateShots() {
@@ -880,7 +922,8 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const p of s.world.platforms) {
       if (!onScreen(p.x - sx, p.w)) continue;
       const box = { x: p.x - sx, y: p.y, w: p.w, h: p.h };
-      if (p.kind) art.drawFloat(ctx, box, p.kind); else art.drawPlatform(ctx, box);
+      if (p.brick) art.drawBrickRow(ctx, box, p.glow ? p.glow.x - sx : null, s.clock);
+      else if (p.kind) art.drawFloat(ctx, box, p.kind); else art.drawPlatform(ctx, box);
     }
     for (const c of s.world.coins) {
       if (!c.taken && onScreen(c.x - sx, 0)) art.drawCoin(ctx, c.x - sx, c.y, s.clock + c.x * 0.05);
@@ -888,6 +931,7 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const it of s.world.items) {
       if (!it.taken && onScreen(it.x - sx, it.w)) art.drawPowerup(ctx, it.x - sx + it.w / 2, it.y + it.h / 2, it.kind, s.clock);
     }
+    for (const sd of s.seeds) if (onScreen(sd.x - sx, sd.w)) art.drawSeed(ctx, { x: sd.x - sx, y: sd.y, w: sd.w, h: sd.h }, s.clock);
     for (const d of s.world.doors) if (!d.used && onScreen(d.x - sx, d.w)) art.drawSkyDoor(ctx, { x: d.x - sx, y: d.y, w: d.w, h: d.h }, s.clock);
     for (const o of s.world.obstacles) {
       if (!o.alive || !onScreen(o.x - sx, o.w)) continue;
@@ -925,7 +969,12 @@ export function createGame(ctx, input, { onGameOver }) {
         briefcase: s.phase !== 'victory', // it fell out in the crash; Pip has it now
       });
     }
-    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, gun: s.gun });
+    let pbox = pipBox();
+    if (s.growT > 0 && Math.floor(s.growT / 3) % 2) { // flicker between the two sizes while growing or shrinking
+      const w = s.big ? C.PIP_W : C.BIG_W; const h = s.big ? C.PIP_H : C.BIG_H;
+      pbox = { x: pbox.x, y: pbox.y + pbox.h - h, w, h };
+    }
+    art.drawPip(ctx, pbox, { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, gun: s.gun });
     if (s.phase === 'victory') art.drawBriefcase(ctx, s.pip.x + s.pip.w - 4, s.pip.y + 24);
     if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);

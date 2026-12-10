@@ -1,0 +1,154 @@
+// The power brick, the grow seed and Big Pip (spec §6.1, §6.2).
+import { test, assert, eq } from './harness.js';
+import { headless, clearCourse, step, fightAt } from './headless.js';
+import { mulberry32 } from '../js/rng.js';
+import { jumpProfile, stomps } from '../js/physics.js';
+import { createWorld, generateUntil, segmentGap, BRICK_W, BRICK_H, BRICK_Y, FULL_JUMP } from '../js/world.js';
+import { createSeed, stepSeed } from '../js/grow.js';
+import { levelSpec, levelAtX, levelStartX } from '../js/levels.js';
+import {
+  GROUND_Y, PIP_W, PIP_H, BIG_W, BIG_H, BIG_CROUCH_H, BIG_JUMP_V, WALL_H, GRUMBLE_W, GRUMBLE_H, PLATFORM_Y, PLATFORM_H, PX_PER_M, POINTS, H,
+} from '../js/constants.js';
+
+test('grow: one power brick row per level, 100-260 m in, on a calm stretch', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const w = createWorld(mulberry32(seed), { leveled: true });
+    generateUntil(w, 20 * 500 * PX_PER_M);
+    const rows = w.platforms.filter((p) => p.brick);
+    const per = Array(21).fill(0);
+    for (const q of rows) {
+      const n = levelAtX(q.x);
+      per[n]++;
+      const m = (q.x - levelStartX(n)) / PX_PER_M;
+      assert(m >= 100 && m <= 260, `seed ${seed}: brick ${m.toFixed(0)} m into level ${n}`);
+      eq([q.y + q.h, q.w, q.solid, q.glow.x, q.glow.w], [BRICK_Y + BRICK_H, 3 * BRICK_W, true, q.x + BRICK_W, BRICK_W]);
+      const L = levelSpec(n);
+      const room = segmentGap(L.speed, L.course.react);
+      for (const o of [...w.obstacles, ...w.gaps]) {
+        assert(o.x + o.w <= q.x - room + 1e-6 || o.x >= q.x + q.w + room - 1e-6, `seed ${seed} level ${n}: hazard near the brick`);
+      }
+    }
+    assert(per.slice(1).every((c) => c <= 1), `seed ${seed}: two bricks in a level`);
+    assert(per.slice(1).filter((c) => c === 1).length >= 18, `seed ${seed}: bricks in only ${per.filter((c) => c === 1).length} levels`);
+  }
+});
+
+test('grow: the row\'s bottom is at y 310: a small jump reaches it, small and big Pip run under it', () => {
+  eq(BRICK_Y + BRICK_H, 310);
+  assert(GROUND_Y - PIP_H - FULL_JUMP.maxHeight < 310, 'a jump\'s head gets there');
+  assert(GROUND_Y - BIG_H > 310, 'big Pip fits under it');
+});
+
+test('grow: a seed pops onto the row, slides off at +1.5 px a frame and lands on the ground', () => {
+  const brick = { x: 1000, y: BRICK_Y, w: 3 * BRICK_W, h: BRICK_H };
+  const sd = createSeed(brick.x + 72, brick.y);
+  const sup = () => [GROUND_Y, ...(sd.x + sd.w > brick.x && sd.x < brick.x + brick.w ? [brick.y] : [])];
+  let onRow = false;
+  for (let i = 0; i < 200; i++) { stepSeed(sd, sup()); if (sd.onGround && sd.y + sd.h === brick.y) onRow = true; }
+  assert(onRow, 'it lands on the row first');
+  eq([sd.onGround, sd.y + sd.h], [true, GROUND_Y], 'then on the ground');
+  eq(sd.x, brick.x + 72 - 12 + 1.5 * 200);
+  const lost = createSeed(500, 400);
+  for (let i = 0; i < 100; i++) stepSeed(lost, []);
+  assert(lost.lost, 'with nothing under it, it falls away');
+});
+
+test('grow: big Pip jumps about 205 px, enough for walls and Grumbles', () => {
+  const big = jumpProfile(true, BIG_JUMP_V).maxHeight;
+  assert(big >= 200 && big <= 215, `apex ${big.toFixed(1)}`);
+  assert(big > WALL_H + 20 && big > GRUMBLE_H + 20);
+  assert(stomps(GROUND_Y - GRUMBLE_H - 2, { x: 10, y: GROUND_Y - GRUMBLE_H + 3 - BIG_H, w: BIG_W, h: BIG_H, vy: 6 }, { x: 0, y: GROUND_Y - GRUMBLE_H, w: GRUMBLE_W, h: GRUMBLE_H }), 'big Pip stomps');
+});
+
+function setUp() {
+  const r = headless(1);
+  r.game.debug.jumpTo(4, 100);
+  clearCourse(r.st);
+  r.st.nextFightAt = Infinity;
+  r.st.lives = 3; r.st.invuln = 0;
+  return { r, st: r.st };
+}
+const live = (r, frames) => { for (let i = 0; i < frames; i++) r.game.update(); };
+const brickOver = (st, dx) => {
+  const q = { x: st.scrollX + st.pip.x + dx, y: BRICK_Y, w: 3 * BRICK_W, h: BRICK_H, solid: true, brick: true };
+  q.glow = { x: q.x + BRICK_W, w: BRICK_W };
+  st.world.platforms.push(q);
+  return q;
+};
+const grow = (st) => st.seeds.push({ ...createSeed(st.scrollX + st.pip.x + st.pip.w / 2, GROUND_Y - 30), vy: 0 });
+
+test('grow: bonking the glowing brick cracks it and frees one seed; a second bonk frees none', () => {
+  const { r, st } = setUp();
+  const q = brickOver(st, -BRICK_W - 6 + st.speed * 12); // under the glowing brick as his head reaches y 310, ~11 frames up
+  r.input.press('jump'); // held: a tapped hop peaks short of the row
+  for (let i = 0; i < 60 && q.glow; i++) r.game.update();
+  eq(q.glow, null, 'cracked');
+  eq(st.seeds.length, 1);
+  eq(st.lives, 3, 'bonks cost nothing');
+});
+
+test('grow: touching the seed makes Pip big (49 x 76, feet planted); crouched big Pip is 40 tall', () => {
+  const { r, st } = setUp();
+  grow(st);
+  live(r, 2);
+  eq([st.big, st.pip.w, st.pip.h, st.pip.y + st.pip.h], [true, BIG_W, BIG_H, GROUND_Y]);
+  r.input.press('crouch'); live(r, 2);
+  eq(st.pip.h, BIG_CROUCH_H);
+});
+
+test('grow: a hit shrinks big Pip back with no life lost; the next hit costs a life', () => {
+  const { r, st } = setUp();
+  grow(st); live(r, 2);
+  const spike = () => st.world.obstacles.push({ type: 'spikes', x: st.scrollX + st.pip.x + 20, y: GROUND_Y - 30, w: 60, h: 30, alive: true, hitPip: false, punchable: false });
+  spike(); live(r, 2);
+  eq([st.big, st.lives, st.pip.h], [false, 3, PIP_H]);
+  assert(st.invuln > 0, 'invulnerable after shrinking');
+  spike(); live(r, 2);
+  eq(st.lives, 3, 'still invulnerable');
+  st.invuln = 0; spike(); live(r, 2);
+  eq(st.lives, 2);
+});
+
+test('grow: a fall costs a life and makes big Pip small', () => {
+  const { r, st } = setUp();
+  grow(st); live(r, 2);
+  st.pip.y = H + 10;
+  live(r, 1);
+  eq([st.lives, st.big, st.pip.h], [2, false, PIP_H]);
+});
+
+test('grow: Apple\'s hit shrinks big Pip and drops a gun tier; a seed while big is 1000 points', () => {
+  const r = headless(1);
+  const a = fightAt(r, 6);
+  const st = r.st;
+  st.lives = 3; st.invuln = 0; a.atk.cd = 1e9;
+  grow(st); live(r, 2);
+  st.gun = 2;
+  st.shots.push({ kind: 'blob', x: st.pip.x + 10, y: GROUND_Y - 24, w: 18, h: 14, vx: 0 });
+  live(r, 1);
+  eq([st.big, st.lives, st.gun], [false, 3, 1]);
+  st.shots.push({ kind: 'blob', x: st.pip.x + 10, y: GROUND_Y - 24, w: 18, h: 14, vx: 0 });
+  live(r, 1);
+  eq([st.lives, st.gun], [3, 1], 'invulnerable: no hit lands, no tier lost');
+  grow(st); live(r, 2);
+  const pts = st.points;
+  grow(st); live(r, 2);
+  eq([st.big, st.points - pts], [true, POINTS.seed]);
+});
+
+test('grow: big Pip stays big through a level-up and a fight', () => {
+  const { r, st } = setUp();
+  grow(st); live(r, 2);
+  r.game.debug.jumpTo(5, 300);
+  clearCourse(st); // no pits on the way: a fall would cost the size
+  st.nextFightAt = 4 * 500 + 300.5;
+  for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) step(r);
+  eq([st.big, st.pip.h], [true, BIG_H]);
+});
+
+test('grow: growing under a ledge is safe (no bonk, face hit or life lost)', () => {
+  const { r, st } = setUp();
+  st.world.platforms.push({ x: st.scrollX - 200, y: PLATFORM_Y, w: 3000, h: PLATFORM_H, solid: true });
+  grow(st); live(r, 30);
+  eq([st.big, st.lives, st.pip.y + st.pip.h], [true, 3, GROUND_Y]);
+});

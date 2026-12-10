@@ -5,7 +5,7 @@ import {
 import { jumpProfile, createBody, stepBody, aabb, stomps, fallFrames } from './physics.js';
 import { randRange, randInt } from './rng.js';
 import { stepBlocks, poolLayout, FLOAT_TOP, BOBBING } from './terrain.js';
-import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX, DOOR_AT_M } from './levels.js';
+import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX, DOOR_AT_M, BRICK_AT_M } from './levels.js';
 import { isFlyer, flyerKinds, makeFlyer, FLYER_SIZE, DUCK } from './flyers.js';
 import { rollPowerup, nextItemM } from './powerups.js';
 
@@ -62,6 +62,9 @@ const LEVEL_PX = levelStartX(2); // one level in px
 const EASE_PX = 2000; // just after a level mark Pip is still speeding up, so widths use the slower speed
 const ARENA_GAP = 0.6; // arena pits are at most this share of a max jump
 const MIN_ROOM = 600; // no segment starts unless this much room is left before the next gate
+export const BRICK_W = 48; // the power brick row (spec §6.1): three bricks, the middle one glowing
+export const BRICK_H = 32;
+export const BRICK_Y = GROUND_Y - 150 - BRICK_H; // 278: the row's bottom is 150 px up, at y 310
 
 export function createWorld(rng, { leveled = false } = {}) {
   return {
@@ -71,6 +74,7 @@ export function createWorld(rng, { leveled = false } = {}) {
     calm: false, // set once the boss is beaten: only flat ground and coins from then on
     nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
     nextDoorX: leveled ? levelStartX(2) + randInt(rng, DOOR_AT_M[0], DOOR_AT_M[1]) * PX_PER_M : Infinity,
+    nextBrickX: leveled ? randInt(rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity,
   };
 }
 
@@ -118,6 +122,12 @@ function addSegment(world, g) {
     else if (roll < 0.85) addObstacle(world, g, 'wall');
     else addObstacle(world, g, 'grumble');
     return;
+  }
+  if (world.nextX >= world.nextBrickX) { // about one power brick a level (spec §6.1)
+    const n = levelAtX(world.nextX);
+    const placed = n === levelAtX(world.nextBrickX) && addBrickRow(world, g);
+    world.nextBrickX = n < LEVEL_COUNT ? levelStartX(n + 1) + randInt(world.rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity;
+    if (placed) return;
   }
   const f = world.rng(); // leveled worlds roll once more for the world's own features
   if (g.lv.pool && f < 0.15 && addPool(world, g)) return;
@@ -194,6 +204,18 @@ function addCoinRun(world) {
   const x0 = world.nextX;
   for (let i = 0; i < n; i++) world.coins.push({ x: x0 + i * 40, y: GROUND_Y - 30, taken: false });
   world.nextX = x0 + n * 40 + 80;
+}
+
+// The power brick row on a calm stretch: the segment before it already left a full segment gap, and
+// another follows it, with no power-up or sky door in it (spec §6.1).
+function addBrickRow(world, g) {
+  const w = 3 * BRICK_W;
+  const gap = segmentGap(g.speed, g.lv.course.react);
+  if (w + gap > g.room) return false;
+  const x0 = world.nextX;
+  world.platforms.push({ x: x0, y: BRICK_Y, w, h: BRICK_H, solid: true, brick: true, glow: { x: x0 + BRICK_W, w: BRICK_W } });
+  world.nextX = x0 + w + gap;
+  return true;
 }
 
 function addPlatform(world, g) {

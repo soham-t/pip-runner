@@ -14,6 +14,7 @@ import './stomp.test.js';
 import './crouch.test.js';
 import './ledges.test.js';
 import './flyers.test.js';
+import './grow.test.js';
 import './bonus.test.js';
 import './fights.test.js';
 import './boss.test.js';

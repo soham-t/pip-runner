@@ -178,3 +178,12 @@ test('art: every flyer draws, in every world', () => {
     }
   }
 });
+
+test('art: the power brick glows until cracked; the seed draws; big Pip is drawn bigger', () => {
+  const row = (glow) => { const c = canvas(); art.drawBrickRow(c, { x: 100, y: 100, w: 144, h: 32 }, glow, 0); return Array.from(c.getImageData(150, 104, 40, 24).data).join(); };
+  assert(row(148) !== row(null), 'the glowing brick looks different');
+  const s = canvas(); art.drawSeed(s, { x: 100, y: 100, w: 24, h: 24 }, 0);
+  assert(painted(s, 90, 90, 50, 50), 'seed drew nothing');
+  const big = canvas(); art.drawPip(big, { x: 100, y: 64, w: 49, h: 76 }, { pose: 'run', t: 0 });
+  assert(painted(big, 90, 54, 80, 16), 'big Pip reaches up to his taller box');
+});

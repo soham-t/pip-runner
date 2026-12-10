@@ -5,6 +5,7 @@ import { randInt } from './rng.js';
 export const LEVEL_M = 500; // each level is 500 m, so 20 levels take 10 km
 export const FIGHT_AT_M = [225, 300]; // each level's one Apple fight starts this far into it
 export const DOOR_AT_M = [75, 150]; // each level's sky door (from level 2), before its fight
+export const BRICK_AT_M = [100, 200]; // each level's power brick (spec §6.1), before its fight
 export const LEVEL_COUNT = 20;
 export const GATE_PX = 400; // flat, safe stretch centred on every level mark
 

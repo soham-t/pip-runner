@@ -22,6 +22,10 @@ export const PIP_H = 56;
 export const PIP_MIN_X = 40; // how far back Pip can drop (left edge of his box)
 export const PIP_MAX_X = W / 2 - PIP_W; // how far forward: up to the middle of the screen
 export const PIP_WALK = 3.5; // px per frame on top of the scrolling world
+export const BIG_W = 49; // Big Pip (spec §6.2): about 1.35 x
+export const BIG_H = 76;
+export const BIG_CROUCH_H = 40; // crouched big Pip: top at y 420, under the head band
+export const BIG_JUMP_V = -13.25; // a held jump peaks about 205 px up: clears walls and Grumbles
 export const CROUCH_H = 34; // Pip's height crouched (spec §3): top at y 426 on the ground
 
 export const PUNCH_ACTIVE_MS = 250;
@@ -72,4 +76,4 @@ export const HEAD_BOTTOM = 420;
 export const LOW_TOP = 432;
 export const LOW_BOTTOM = 450;
 
-export const POINTS = { coin: 10, punch: 25, banknote: 5, fight: 100, armour: 50, boss: 5000 };
+export const POINTS = { coin: 10, punch: 25, banknote: 5, fight: 100, armour: 50, boss: 5000, seed: 1000 };
