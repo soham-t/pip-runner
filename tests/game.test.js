@@ -292,7 +292,7 @@ test('game: an armoured Apple is drawn in steel, and the life bar shows the armo
   assert(body() !== helmet, 'the helmet is painted while armoured');
 });
 
-test('game: a booster capsule, a lobbed bottle with its shadow and power bullets are drawn in a real fight render', () => {
+test('game: a capsule, a lobbed bottle with its shadow and power bullets are drawn in a real fight render', () => {
   const { game } = setup();
   game.start('T', 1); game.skipIntro(); game.update();
   const st = game.debug.state;
@@ -315,6 +315,13 @@ test('game: a booster capsule, a lobbed bottle with its shadow and power bullets
   const noBullet = region(400, 340, 40, 30);
   st.bullets.push({ x: 410, y: 350, w: 18, h: 9, power: true });
   assert(region(400, 340, 40, 30) !== noBullet, 'the power bullet is painted');
+  st.invuln = 0; // a blinking Pip would hide the gun
+  const badge0 = region(180, 14, 150, 50);
+  st.gun = 3;
+  assert(region(180, 14, 150, 50) !== badge0, 'the gun tier badge follows the gun');
+  const gun3 = region(st.pip.x + 20, st.pip.y + 10, 60, 40);
+  st.gun = 0;
+  assert(region(st.pip.x + 20, st.pip.y + 10, 60, 40) !== gun3, 'Pip\'s gun changes with the tier');
 });
 
 test('game: the boss is drawn on his war-carpet with the phase on the life bar, tips over in the crash, and Pip holds the briefcase at victory', () => {

@@ -821,7 +821,7 @@ export function createGame(ctx, input, { onGameOver }) {
         briefcase: s.phase !== 'victory', // it fell out in the crash; Pip has it now
       });
     }
-    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, glow: s.gun >= 4 });
+    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, gun: s.gun });
     if (s.phase === 'victory') art.drawBriefcase(ctx, s.pip.x + s.pip.w - 4, s.pip.y + 24);
     if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
@@ -834,6 +834,7 @@ export function createGame(ctx, input, { onGameOver }) {
       const a = s.apple;
       art.drawAppleLife(ctx, a.life / a.maxLife, {
         armour: a.maxArmour ? a.armour / a.maxArmour : null, phase: s.boss ? s.boss.phase : 0,
+        gun: { tier: s.gun, name: GUN_TIERS[s.gun].name },
       });
     }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);

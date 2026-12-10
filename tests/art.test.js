@@ -1,4 +1,4 @@
-import { test, assert } from './harness.js';
+import { test, assert, eq } from './harness.js';
 import * as art from '../js/art.js';
 
 function canvas() {
@@ -28,9 +28,9 @@ test('art: every sprite paints pixels where it is drawn', () => {
     ['apple fleeing', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'right', t: 3 })],
     ['poison blob', (c) => art.drawBlob(c, { x: 100, y: 100, w: 18, h: 14 }, 0)],
     ['armoured apple', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, armour: 1 })],
-    ['booster capsule', (c) => art.drawCapsule(c, { x: 100, y: 100, w: 26, h: 26 }, 0)],
+    ['capsule', (c) => art.drawCapsule(c, { x: 100, y: 100, w: 26, h: 26 }, 0)],
     ['power bullet', (c) => art.drawBullet(c, { x: 100, y: 110, w: 18, h: 9, power: true })],
-    ['pip glowing gun', (c) => art.drawPip(c, pip, { pose: 'gun', t: 0, glow: true })],
+    ['pip power gun', (c) => art.drawPip(c, pip, { pose: 'gun', t: 0, gun: 4 })],
     ['lobbed bottle', (c) => art.drawBottle(c, 100, 100)],
     ['shield bubble', (c) => art.drawShield(c, { x: 100, y: 100, w: 66, h: 76 }, 0)],
     ['apple aiming', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, glow: true })],
@@ -114,4 +114,27 @@ test('art: a lobbed bottle casts a shadow on the ground', () => {
   const c = canvas();
   art.drawShadow(c, 115);
   assert(painted(c, 85, 440, 60, 30), 'shadow drew nothing');
+});
+
+test('art: each gun tier looks different', () => {
+  const pip = { x: 100, y: 100, w: 36, h: 56 };
+  const looks = [0, 1, 2, 3, 4].map((gun) => {
+    const ctx = canvas();
+    art.drawPip(ctx, pip, { pose: 'gun', t: 0, gun });
+    return Array.from(ctx.getImageData(120, 110, 70, 40).data).join(',');
+  });
+  eq(new Set(looks).size, 5, 'five different guns');
+});
+
+test('art: the life bar carries a gun tier badge, and it changes with the tier', () => {
+  const region = (gun) => {
+    const ctx = canvas();
+    art.drawAppleLife(ctx, 1, gun === null ? {} : { gun });
+    return Array.from(ctx.getImageData(180, 14, 150, 50).data).join(',');
+  };
+  const none = region(null);
+  const double = region({ tier: 2, name: 'Double' });
+  const power = region({ tier: 4, name: 'Power' });
+  assert(double !== none, 'the badge is painted left of the bar');
+  assert(double !== power, 'the badge shows the tier');
 });

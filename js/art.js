@@ -1,5 +1,6 @@
 import { W, H, GROUND_Y, COIN_R } from './constants.js';
 import { POWERUP_FRAMES } from './powerups.js';
+import { MAX_TIER } from './fight.js';
 
 // ---------- pixel sprites (12 columns, drawn at 4 px per pixel) ----------
 const PIP_PAL = {
@@ -107,7 +108,10 @@ function label(ctx, text, x, y, align = 'left', size = 22, color = '#ffffff') {
 }
 
 // ---------- characters ----------
-export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainbow = false, glow = false } = {}) {
+const GUN_COLORS = ['#4b5563', '#2563eb', '#16a34a', '#9333ea', '#ea580c']; // gun body per tier
+const GUN_LIGHT = ['#d1d5db', '#93c5fd', '#86efac', '#d8b4fe', '#fdba74']; // badge text per tier
+
+export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainbow = false, gun = 0 } = {}) {
   if (flashing && Math.floor(t / 4) % 2 === 0) return;
   if (rainbow) {
     ctx.save();
@@ -137,10 +141,16 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainb
     ctx.lineWidth = 2;
     ctx.stroke();
   }
-  if (pose === 'gun') {
-    if (glow) { ctx.fillStyle = 'rgba(255,150,40,0.5)'; rr(ctx, front - 10, box.y + 18, 40, 22, 8); ctx.fill(); }
-    ctx.fillStyle = '#4b5563'; ctx.fillRect(front - 6, box.y + 24, 24, 10);
-    ctx.fillStyle = '#9ca3af'; ctx.fillRect(front + 18, box.y + 26, 8, 5);
+  if (pose === 'gun') { // the gun grows and changes colour with its tier; Power burns
+    const len = 24 + gun * 3;
+    if (gun >= MAX_TIER) {
+      ctx.fillStyle = `rgba(255,${Math.round(120 + 40 * Math.sin(t * 0.5))},40,0.55)`;
+      rr(ctx, front - 10, box.y + 16, len + 22, 26, 9); ctx.fill();
+    }
+    ctx.fillStyle = GUN_COLORS[gun]; ctx.fillRect(front - 6, box.y + 24, len, 10);
+    ctx.fillStyle = '#9ca3af';
+    const muzzles = gun >= 3 ? [-5, 0, 5] : gun === 2 ? [-3, 3] : [0];
+    for (const dy of muzzles) ctx.fillRect(front - 6 + len, box.y + 27 + dy, 8, 4);
     ctx.fillStyle = '#14a3a8'; ctx.fillRect(front - 2, box.y + 26, 10, 3);
     ctx.fillStyle = '#374151'; ctx.fillRect(front - 2, box.y + 34, 6, 8);
   }
@@ -646,8 +656,8 @@ export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo 
 }
 
 // Apple's life during a fight: starts full and drains from the right with every hit. Armour is a
-// steel bar laid over it that shrinks first; `power` (0..1) shows the power-shot timer.
-export function drawAppleLife(ctx, frac, { armour = null, power = 0, phase = 0 } = {}) {
+// steel bar laid over it that shrinks first. gun ({ tier, name }): Pip's gun badge, left of the bar.
+export function drawAppleLife(ctx, frac, { armour = null, phase = 0, gun = null } = {}) {
   const w = 300;
   const x = (W - w) / 2;
   const y = 18;
@@ -665,7 +675,14 @@ export function drawAppleLife(ctx, frac, { armour = null, power = 0, phase = 0 }
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; rr(ctx, x, y + 22, w, 14, 7); ctx.stroke();
   label(ctx, phase ? `APPLE ${phase}/3` : 'APPLE', x + w + 10, y + 19, 'left', 16, '#ff8a8a');
-  if (power > 0) label(ctx, `\u26A1 ${Math.ceil(power * 6)}s`, x - 10, y + 19, 'right', 16, '#ffb347');
+  if (gun) { // tier name over four pips
+    const bx = x - 14;
+    label(ctx, gun.name.toUpperCase(), bx, y + 10, 'right', 15, GUN_LIGHT[gun.tier]);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i < gun.tier ? '#ffd23f' : 'rgba(255,255,255,0.25)';
+      ctx.beginPath(); ctx.arc(bx - 52 + i * 15, y + 34, 5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
 }
 
 export function drawBanner(ctx, text, t) {
