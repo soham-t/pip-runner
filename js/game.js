@@ -444,8 +444,9 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function collideObstacles() {
-    const p = pipBox();
     const fist = s.punchT > 0 ? punchBox(s.pip) : null;
+    const boxOf = (o) => ({ x: o.x - s.scrollX, y: o.y, w: o.w, h: o.h });
+    // Pass 1: barrels roll, punches and stomps land. A stomp moves Pip, so contacts come after it.
     for (const o of s.world.obstacles) {
       if (!o.alive) continue;
       if (o.type === 'barrel') {
@@ -453,22 +454,29 @@ export function createGame(ctx, input, { onGameOver }) {
         if (o.active) { o.x += o.vx; o.rot -= (s.speed + C.BARREL_ROLL) / C.BARREL_R; }
         if (groundTopAt(s.world, o.x) < C.GROUND_Y) { o.alive = false; continue; }
       }
-      const box = { x: o.x - s.scrollX, y: o.y, w: o.w, h: o.h };
+      const box = boxOf(o);
       if (box.x > C.W || box.x + box.w < 0) continue;
       if (fist && o.punchable && aabb(fist, box)) {
         o.alive = false;
         scorePunch(box, o.type === 'wall' ? '#b5552b' : '#8e44ad');
         continue;
       }
-      if (o.type === 'grumble' && stomps(s.prevFeet, { ...p, vy: s.pip.vy }, box)) {
+      if (o.type === 'grumble' && stomps(s.prevFeet, { ...pipBox(), vy: s.pip.vy }, box)) {
         o.alive = false;
         s.squashes.push({ x: o.x, y: o.y, w: o.w, h: o.h, t: 0 });
         s.pip.y = box.y - s.pip.h;
         s.pip.vy = C.STOMP_BOUNCE;
+        s.pip.holdFrames = C.MAX_JUMP_HOLD_FRAMES; // a held jump must not stretch the bounce
         s.pip.onGround = false;
         scorePunch(box, '#8e44ad');
-        continue;
       }
+    }
+    // Pass 2: contacts, with Pip's box after any stomp.
+    const p = pipBox();
+    for (const o of s.world.obstacles) {
+      if (!o.alive) continue;
+      const box = boxOf(o);
+      if (box.x > C.W || box.x + box.w < 0) continue;
       if (s.powers.star > 0 && aabb(shrink(p, 4), shrink(box, 4))) {
         o.alive = false;
         scorePunch(box, '#ffd23f');

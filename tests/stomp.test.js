@@ -93,3 +93,33 @@ test('stomp: the squash animation runs 30 frames and is gone', () => {
   for (let i = 0; i < 29; i++) r.game.update();
   eq(st.squashes.length, 0);
 });
+
+// Frames of flight after a stomp until Pip is back on the ground; returns the highest rise in px.
+function bounceRise(held, holdFrames) {
+  const { r, st } = setUp();
+  dropOnto(st, 4, 6);
+  st.pip.holdFrames = holdFrames;
+  if (held) r.input.press('jump');
+  const startY = st.pip.y;
+  r.game.update();
+  let top = st.pip.y;
+  for (let i = 0; i < 80 && !st.pip.onGround; i++) { r.game.update(); top = Math.min(top, st.pip.y); }
+  return startY - top;
+}
+
+test('stomp: the bounce is the same height with jump held or released, however long the last jump was held', () => {
+  const released = bounceRise(false, 0);
+  eq(bounceRise(true, 6), released, 'held after a short tapped jump');
+  eq(bounceRise(true, 0), released, 'held, holdFrames 0');
+  eq(bounceRise(true, 12), released, 'held after a full hold');
+});
+
+test('stomp: two overlapping Grumbles, stomping the later one, bounce off it and hurt nothing', () => {
+  const { r, st } = setUp();
+  const a = dropOnto(st, 4, 6);
+  const b = { ...a, x: a.x + 20 };
+  st.world.obstacles.push(b);
+  // Pip's centre is over both; the stomp pass squashes them before any contact check
+  r.game.update();
+  eq(st.lives, 3, 'no life lost');
+});

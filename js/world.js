@@ -1,6 +1,6 @@
 import {
   GROUND_Y, PLATFORM_Y, PLATFORM_H, COIN_R, PIP_W, PIP_H, WALL_W, WALL_H, GRUMBLE_W, GRUMBLE_H,
-  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M, PUNCH_ACTIVE_MS, FRAME_MS, H, STOMP_BOUNCE,
+  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M, PUNCH_ACTIVE_MS, FRAME_MS, H, STOMP_BOUNCE, MAX_JUMP_HOLD_FRAMES,
 } from './constants.js';
 import { jumpProfile, createBody, stepBody, aabb, stomps, fallFrames } from './physics.js';
 import { randRange, randInt } from './rng.js';
@@ -343,18 +343,20 @@ export function simulateDrop(obstacles, gaps, left0, speed) {
     const overGap = gaps.some((g) => mid >= g.x && mid <= g.x + g.w);
     stepBody(body, false, overGap ? [] : [GROUND_Y]);
     if (body.y > H) return { ok: false, landX: mid };
-    const box = { x: left, y: body.y, w: PIP_W, h: PIP_H, vy: body.vy };
+    const stompBox = { x: left, y: body.y, w: PIP_W, h: PIP_H, vy: body.vy };
     for (let i = 0; i < obstacles.length; i++) {
-      if (!alive[i]) continue;
       const o = obstacles[i];
-      if (o.type === 'grumble' && stomps(prevFeet, box, o)) {
+      if (alive[i] && o.type === 'grumble' && stomps(prevFeet, stompBox, o)) {
         alive[i] = false;
         body.y = o.y - body.h;
         body.vy = STOMP_BOUNCE;
+        body.holdFrames = MAX_JUMP_HOLD_FRAMES; // same as the game: a held jump never stretches the bounce
         body.onGround = false;
-        continue;
       }
-      if (aabb(shrink4(box), shrink4(o))) return { ok: false, landX: mid };
+    }
+    const box = { x: left, y: body.y, w: PIP_W, h: PIP_H }; // after any stomp
+    for (let i = 0; i < obstacles.length; i++) {
+      if (alive[i] && aabb(shrink4(box), shrink4(obstacles[i]))) return { ok: false, landX: mid };
     }
     if (body.onGround) return { ok: true, landX: mid };
   }

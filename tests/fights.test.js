@@ -431,3 +431,7 @@ test('fights: blobs roll at their own speed (cfg.blobSpeed)', () => {
   step(r);
   eq(st.shots[0].x, x - 9);
 });
+
+test('fights: the life cap rises at level 8', () => {
+  eq([7, 8, 20].map((n) => levelSpec(n).apple.lifeCap), [50, 100, 100], 'life cap rises at level 8');
+});
