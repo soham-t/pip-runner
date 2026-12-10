@@ -54,6 +54,7 @@ export const sfx = {
   hit: () => tone(180, 0.06, 'square', 0.05, 120),
   levelUp: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.05, null, i * 0.09)),
   powerup: () => [660, 880, 1175].forEach((f, i) => tone(f, 0.1, 'triangle', 0.05, null, i * 0.07)),
+  door: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.1, 'triangle', 0.05, null, i * 0.06)),
   combo: () => { tone(784, 0.08, 'square', 0.04); tone(1047, 0.14, 'square', 0.04, null, 0.08); },
   note: () => tone(1568, 0.08, 'triangle', 0.05),
   warn: () => { tone(523, 0.15, 'square', 0.05); tone(392, 0.25, 'square', 0.05, null, 0.18); },

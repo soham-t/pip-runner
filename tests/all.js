@@ -10,3 +10,4 @@ import './levels.test.js';
 import './flow.test.js';
 import './terrain.test.js';
 import './powerups.test.js';
+import './bonus.test.js';

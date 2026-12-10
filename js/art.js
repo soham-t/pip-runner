@@ -521,6 +521,40 @@ function powerIcon(ctx, x, y, kind, frac) {
   ctx.beginPath(); ctx.arc(x, y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
 }
 
+export function drawSkyDoor(ctx, b, t) {
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 0.12);
+  ctx.fillStyle = '#fff6a8';
+  rr(ctx, b.x - 10, b.y - 10, b.w + 20, b.h + 20, 18); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#7b4bd6'; rr(ctx, b.x, b.y, b.w, b.h, [24, 24, 4, 4]); ctx.fill();
+  ctx.fillStyle = '#b89cff'; rr(ctx, b.x + 6, b.y + 6, b.w - 12, b.h - 6, [18, 18, 2, 2]); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(b.x + b.w - 14, b.y + b.h / 2 + 4, 3, 0, Math.PI * 2); ctx.fill();
+}
+
+export function drawBonusSky(ctx, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  ['#ff7eb6', '#ffb86b', '#fff27a', '#8affc1', '#7ab8ff', '#b69cff'].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c));
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  for (let i = 0; i < 30; i++) ctx.fillRect((i * 97 + t * (0.5 + (i % 3) * 0.3)) % W, (i * 53) % (H - 100), 3, 3);
+}
+
+export function drawCloud(ctx, b) {
+  ctx.fillStyle = '#ffffff';
+  rr(ctx, b.x, b.y, b.w, b.h, b.h / 2); ctx.fill();
+  for (let x = b.x + 20; x < b.x + b.w - 10; x += 40) { ctx.beginPath(); ctx.arc(x, b.y + 2, 14, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = 'rgba(160,190,230,0.5)'; ctx.fillRect(b.x + 6, b.y + b.h - 4, b.w - 12, 4);
+}
+
+export function drawBonusTimer(ctx, frac) {
+  const w = 240; const x = (W - w) / 2; const y = 22;
+  label(ctx, 'BONUS!', W / 2, y - 6, 'center', 18, '#7b4bd6');
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(ctx, x, y + 18, w, 10, 5); ctx.fill();
+  ctx.fillStyle = '#ffffff'; rr(ctx, x, y + 18, Math.max(6, w * Math.max(0, frac)), 10, 5); ctx.fill();
+}
+
 export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo = null, powers = null }) {
   label(ctx, `SCORE ${score}`, 20, 16);
   if (combo && combo.chain > 0) label(ctx, `COMBO ${combo.chain} ×${combo.mult}`, 230, 16, 'left', 22, '#7cff6b');

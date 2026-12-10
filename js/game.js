@@ -1,6 +1,7 @@
 import * as C from './constants.js';
 import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
-import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond } from './world.js';
+import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange } from './world.js';
+import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
 import { createApple, appleUpdate, appleBox, appleHit, nextFightTarget } from './apple.js';
 import { computeScore } from './scores.js';
@@ -74,7 +75,7 @@ export function createGame(ctx, input, { onGameOver }) {
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
       fight: 'none', fightT: 0, apple: null, nextFightAt: nextFightTarget(rng, true, 0),
-      bullets: [], notes: [], particles: [], banner: null, cause: null,
+      bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
     };
   }
 
@@ -100,6 +101,7 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function tickRun() {
     s.t++;
+    if (s.bonus) { tickBonusRun(); return; }
     const w = s.world;
     const p = s.pip;
     easeSpeed();
@@ -139,6 +141,7 @@ export function createGame(ctx, input, { onGameOver }) {
     collideObstacles();
     collectCoins();
     collectItems();
+    enterDoors();
     updateNotes();
     updateBullets();
     tickParticles();
@@ -174,7 +177,7 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function checkLevel() {
     const target = levelAt(distanceM());
-    if (target > s.level && s.fight === 'none') levelUp(target);
+    if (target > s.level && s.fight === 'none' && !s.bonus) levelUp(target);
   }
 
   function levelUp(n) {
@@ -262,6 +265,64 @@ export function createGame(ctx, input, { onGameOver }) {
       sfx.powerup();
       sparkle(it.x - s.scrollX + 15, it.y + 15, '#ffffff');
     }
+  }
+
+  // ---------- bonus stage ----------
+  function enterDoors() {
+    if (s.fight !== 'none') return; // a door glimpsed mid-fight waits; the fight owns the screen
+    const p = pipBox();
+    const door = s.world.doors.find((d) => !d.used && aabb(p, { x: d.x - s.scrollX, y: d.y, w: d.w, h: d.h }));
+    if (!door) return;
+    door.used = true;
+    s.bonus = createBonus(s.rng, s.speed);
+    s.bullets = [];
+    s.punchT = 0;
+    moveTo(C.PIP_X);
+    s.pip.y = s.bonus.clouds[0].y - s.pip.h;
+    s.pip.vy = 0;
+    s.pip.onGround = true;
+    sfx.door();
+  }
+
+  function tickBonusRun() {
+    const b = s.bonus;
+    const p = s.pip;
+    easeSpeed();
+    s.scrollX += s.speed; // distance keeps counting while Pip is up in the sky
+    if (input.consume('jump') && startJump(p)) sfx.jump();
+    input.consume('action');
+    walk((input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0));
+    const left = b.x + p.x;
+    stepBody(p, input.isHeld('jump'), bonusSupports(b, left, left + p.w));
+    const box = pipBox();
+    for (const c of b.coins) {
+      const sx = c.x - b.x;
+      if (c.taken || sx < -20 || sx > C.W + 20) continue;
+      if (aabb(box, { x: sx - C.COIN_R, y: c.y - C.COIN_R, w: C.COIN_R * 2, h: C.COIN_R * 2 })) {
+        c.taken = true;
+        addCoins(s.powers.double > 0 ? 2 : 1);
+        sfx.coin();
+        sparkle(sx, c.y, '#ffd23f');
+      }
+    }
+    tickParticles();
+    tickPowers(s.powers);
+    comboTick(s.combo);
+    tickLevelFx();
+    if (s.comboPop && ++s.comboPop.t > 60) s.comboPop = null;
+    if (tickBonus(b, s.speed) || p.y > C.H) endBonus();
+  }
+
+  // Back to the level at the matching distance, dropping onto a freshly cleared, flat stretch.
+  function endBonus() {
+    s.bonus = null;
+    const w = s.world;
+    clearRange(w, s.scrollX - 200, s.scrollX + C.W + 200);
+    w.nextX = Math.max(w.nextX, s.scrollX + C.W + 200);
+    moveTo(C.PIP_X);
+    s.pip.y = C.GROUND_Y - s.pip.h - 80;
+    s.pip.vy = 0;
+    s.pip.onGround = false;
   }
 
   // Step faces are solid: running into one shoves Pip back along the screen. Shoved off the left
@@ -490,6 +551,22 @@ export function createGame(ctx, input, { onGameOver }) {
     art.drawHint(ctx, 'Press any key or tap to skip');
   }
 
+  function drawBonus() {
+    const b = s.bonus;
+    art.drawBonusSky(ctx, s.clock);
+    for (const c of b.clouds) if (c.x - b.x + c.w > 0 && c.x - b.x < C.W) art.drawCloud(ctx, { x: c.x - b.x, y: c.y, w: c.w, h: c.h });
+    for (const c of b.coins) if (!c.taken && c.x - b.x > -20 && c.x - b.x < C.W + 20) art.drawCoin(ctx, c.x - b.x, c.y, s.clock + c.x * 0.05);
+    art.drawPip(ctx, pipBox(), { pose: s.pip.onGround ? 'run' : 'jump', t: s.clock, rainbow: s.powers.star > 0 });
+    art.drawParticles(ctx, s.particles);
+    art.drawHud(ctx, {
+      score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: s.scrollX / C.PX_PER_M, level: s.level,
+      combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
+    });
+    if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
+    art.drawBonusTimer(ctx, 1 - b.t / BONUS_FRAMES);
+    if (game.paused) art.drawPaused(ctx);
+  }
+
   function draw() {
     if (!s) {
       drawBackdrop(ctx, 0, 0, 0);
@@ -504,6 +581,7 @@ export function createGame(ctx, input, { onGameOver }) {
       ctx.save(); ctx.globalAlpha = fade; drawTerrain(ctx, s.world, sx, s.theme, s.clock); ctx.restore();
     } else drawTerrain(ctx, s.world, sx, s.theme, s.clock);
     if (s.phase === 'intro') { drawIntro(); return; }
+    if (s.bonus) { drawBonus(); return; }
     const onScreen = (x, w) => x + w > -40 && x < C.W + 40;
     for (const p of s.world.platforms) {
       if (!onScreen(p.x - sx, p.w)) continue;
@@ -516,6 +594,7 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const it of s.world.items) {
       if (!it.taken && onScreen(it.x - sx, it.w)) art.drawPowerup(ctx, it.x - sx + it.w / 2, it.y + it.h / 2, it.kind, s.clock);
     }
+    for (const d of s.world.doors) if (!d.used && onScreen(d.x - sx, d.w)) art.drawSkyDoor(ctx, { x: d.x - sx, y: d.y, w: d.w, h: d.h }, s.clock);
     for (const o of s.world.obstacles) {
       if (!o.alive || !onScreen(o.x - sx, o.w)) continue;
       const b = { x: o.x - sx, y: o.y, w: o.w, h: o.h };

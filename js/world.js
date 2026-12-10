@@ -37,6 +37,7 @@ export function createWorld(rng, { leveled = false } = {}) {
     gaps: [], steps: [], obstacles: [], coins: [], platforms: [], items: [], doors: [],
     spawnHazards: true,
     nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
+    nextDoorX: leveled ? levelStartX(2) + randInt(rng, 150, 300) * PX_PER_M : Infinity,
   };
 }
 
@@ -97,13 +98,22 @@ function after(world, end, g) {
 
 export const inGate = (x, margin) => Math.abs(x - Math.round(x / LEVEL_PX) * LEVEL_PX) < GATE_HALF + margin;
 
-// Power-ups (and, from Task 6, sky doors) go in the clear run between two segments.
+// Power-ups and sky doors go in the clear run between two segments.
 export function placeExtras(world, a, b) {
   if (!world.spawnHazards) return;
   const mid = (a + b) / 2;
   if (a >= world.nextItemX && !inGate(mid, 40)) {
     world.items.push({ x: mid - 15, y: GROUND_Y - 130, w: 30, h: 30, kind: rollPowerup(world.rng), taken: false });
     world.nextItemX = a + nextItemM(world.rng) * PX_PER_M;
+  }
+  if (a >= world.nextDoorX) {
+    const n = levelAtX(world.nextDoorX);
+    const m = levelAtX(mid);
+    if (m === n && !inGate(mid, 40)) world.doors.push({ x: mid - 24, y: PLATFORM_Y - 70, w: 48, h: 64, used: false });
+    if (m >= n && (m > n || !inGate(mid, 40))) {
+      const next = m === n ? n + 1 : m; // ran past this level's slot (after a bonus stage): schedule the level we are in
+      world.nextDoorX = next <= LEVEL_COUNT ? levelStartX(next) + randInt(world.rng, 150, 300) * PX_PER_M : Infinity;
+    }
   }
 }
 
@@ -179,6 +189,12 @@ function addObstacle(world, g, type) {
 
 export function clearHazardsBeyond(world, x) {
   world.obstacles = world.obstacles.filter((o) => o.x < x);
+}
+
+// Empties a stretch of the course (used where Pip comes back from a bonus stage).
+export function clearRange(world, a, b) {
+  const outside = (o) => o.x + (o.w ?? 0) <= a || o.x >= b;
+  for (const k of ['gaps', 'steps', 'obstacles', 'platforms', 'items', 'doors', 'coins']) world[k] = world[k].filter(outside);
 }
 
 export function prune(world, minX) {
