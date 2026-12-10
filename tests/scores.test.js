@@ -2,6 +2,7 @@ import { test, assert, eq } from './harness.js';
 import {
   computeScore, sessionId, createSession, sanitizeName, addRun, leaderboard,
   saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, STORAGE_KEY, LAST_SAVED_KEY,
+  mergeRuns, allTimeBoard, isNewAllTimeBest, loadAllTime, addToAllTime, ALL_TIME_KEY,
 } from '../js/scores.js';
 
 function fakeStorage() {
@@ -71,4 +72,57 @@ test('scores: a downloaded session is kept under its own key so it can be downlo
   eq(loadSessionFromStorage(st), null, 'the live session key is untouched');
   clearSessionStorage(st, LAST_SAVED_KEY);
   eq(loadSessionFromStorage(st, LAST_SAVED_KEY), null);
+});
+
+const savedRun = (player, score, sessionId = 's0') =>
+  ({ sessionId, player, score, coins: 1, distanceM: 10, punched: 0, fights: 0, banknotes: 0, endedAt: '2026-12-09T10:00:00.000Z' });
+
+test('scores: mergeRuns drops the same run seen in both the file and the browser copy', () => {
+  const a = [savedRun('Asha', 900), savedRun('Bo', 50)];
+  const b = [{ ...savedRun('Asha', 900), endedAt: '2026-12-09T10:00:00.123Z', distanceM: 10.6 }, savedRun('Cy', 70)];
+  eq(mergeRuns(a, b).map((r) => r.player), ['Asha', 'Bo', 'Cy']);
+});
+
+test('scores: all-time board mixes saved runs with this session, best first, top 10', () => {
+  const saved = Array.from({ length: 12 }, (_, i) => savedRun(`P${i}`, i * 10));
+  const s = createSession(new Date(2026, 11, 10, 9, 0, 0));
+  addRun(s, run('Asha', 95));
+  const board = allTimeBoard(saved, s);
+  eq(board.length, 10);
+  eq(board[0].player, 'P11'); eq(board[1].player, 'P10'); eq(board[2].player, 'Asha');
+  eq(board[2].sessionId, s.id, 'session runs carry the session id');
+  eq(allTimeBoard([], createSession()).length, 0);
+});
+
+test('scores: all-time board stars each player best across all sessions', () => {
+  const s = createSession();
+  addRun(s, run('Asha', 300));
+  const board = allTimeBoard([savedRun('Asha', 900), savedRun('Bo', 100)], s);
+  eq(board.map((r) => [r.player, r.score, r.isPlayerBest]), [['Asha', 900, true], ['Asha', 300, false], ['Bo', 100, true]]);
+});
+
+test('scores: a new all-time best needs to beat every other run', () => {
+  const s = createSession();
+  addRun(s, run('Asha', 950));
+  const mine = s.runs[0];
+  assert(isNewAllTimeBest([savedRun('Bo', 900)], s, mine));
+  assert(!isNewAllTimeBest([savedRun('Bo', 950)], s, mine), 'a tie is not a new best');
+  assert(!isNewAllTimeBest([], s, mine), 'the very first run has beaten nobody');
+  addRun(s, run('Cy', 10));
+  assert(!isNewAllTimeBest([], s, s.runs[1]));
+  assert(isNewAllTimeBest([], s, mine), 'beating an earlier run this session counts');
+});
+
+test('scores: every saved session is added to the browser copy once', () => {
+  const st = fakeStorage();
+  eq(loadAllTime(st), []);
+  const s = createSession(new Date(2026, 11, 10, 9, 0, 0));
+  addRun(s, run('Asha', 42));
+  addToAllTime(st, s);
+  addToAllTime(st, s);
+  const kept = loadAllTime(st);
+  eq(kept.length, 1);
+  eq([kept[0].player, kept[0].score, kept[0].sessionId], ['Asha', 42, s.id]);
+  st.setItem(ALL_TIME_KEY, '{oops');
+  eq(loadAllTime(st), []);
 });

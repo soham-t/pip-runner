@@ -28,6 +28,45 @@ export function appendCsv(existing, session) {
   return base + session.runs.map((r) => `${runToRow(session.id, r)}\n`).join('');
 }
 
+// Split CSV text into rows of fields (quotes, doubled quotes, commas and newlines inside quotes).
+function csvRows(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(field); field = ''; } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+const unDefuse = (s) => (/^'[=+\-@]/.test(s) ? s.slice(1) : s);
+
+export function parseCsv(text) {
+  const runs = [];
+  for (const f of csvRows(String(text ?? ''))) {
+    if (f.length < CSV_HEADER.length || f[0] === 'date') continue;
+    const [date, time, sessionId, player, ...rest] = f;
+    const nums = rest.slice(0, 6).map(Number);
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    const tm = /^(\d{2}):(\d{2}):(\d{2})$/.exec(time);
+    if (!dm || !tm || nums.some((n) => !Number.isFinite(n))) continue;
+    const [score, coins, distanceM, punched, fights, banknotes] = nums;
+    const endedAt = new Date(+dm[1], dm[2] - 1, +dm[3], +tm[1], +tm[2], +tm[3]).toISOString();
+    runs.push({ sessionId, player: unDefuse(player), score, coins, distanceM, punched, fights, banknotes, endedAt });
+  }
+  return runs;
+}
+
 export function fallbackFilename(d) {
   return `pip-runner-highscores_${localDate(d)}_${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
 }
@@ -56,6 +95,29 @@ async function saveViaFolder(session, deps) {
   await writable.write(appendCsv(existing, session));
   await writable.close();
   return { method: 'file', filename: FILE_NAME, count: session.runs.length };
+}
+
+// Read every run saved so far from the remembered folder. Only asks for permission when `ask` is
+// true, because browsers allow that prompt only straight after a click.
+export async function loadSavedRuns(deps, { ask = false } = {}) {
+  const none = { status: 'none', runs: [] };
+  if (!deps.fsSupported) return none;
+  try {
+    const dir = await deps.getStoredDir();
+    if (!dir) return none;
+    let perm = await dir.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted' && ask) perm = await dir.requestPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') return { status: 'needs-permission', runs: [] };
+    let fh;
+    try { fh = await dir.getFileHandle(FILE_NAME); } catch (err) {
+      if (err?.name === 'NotFoundError') return { status: 'ok', runs: [] };
+      throw err;
+    }
+    return { status: 'ok', runs: parseCsv(await (await fh.getFile()).text()) };
+  } catch (err) {
+    deps.log?.(err);
+    return none;
+  }
 }
 
 export async function saveSession(session, deps) {

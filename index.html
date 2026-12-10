@@ -34,6 +34,13 @@
       <div class="panel wide">
         <h2 id="over-title">Game over</h2>
         <p id="over-detail"></p>
+        <p id="new-best" class="new-best hidden">New all-time best!</p>
+        <div class="tabs" role="tablist">
+          <button id="tab-alltime" class="tab active" role="tab" aria-selected="true">All time</button>
+          <button id="tab-session" class="tab" role="tab" aria-selected="false">This session</button>
+        </div>
+        <p id="board-note" class="board-note hidden"></p>
+        <button id="btn-load-scores" class="link hidden">Load all-time scores from your folder</button>
         <table class="board">
           <thead><tr><th>#</th><th>Player</th><th>Score</th><th>Coins</th><th>Distance</th></tr></thead>
           <tbody id="board-body"></tbody>

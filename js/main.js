@@ -4,8 +4,9 @@ import { createGame } from './game.js';
 import {
   createSession, addRun, leaderboard, sanitizeName,
   saveSessionToStorage, loadSessionFromStorage, clearSessionStorage, LAST_SAVED_KEY,
+  allTimeBoard, isNewAllTimeBest, mergeRuns, loadAllTime, addToAllTime,
 } from './scores.js';
-import { saveSession, browserDeps, singleFlight } from './save.js';
+import { saveSession, loadSavedRuns, browserDeps, singleFlight } from './save.js';
 import { unlockAudio, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,10 +27,13 @@ let player = sanitizeName(store.getItem(LAST_NAME_KEY));
 let lastRun = null;
 let showingFire = false;
 let runStartedAt = 0;
+let boardMode = 'alltime';
+let savedRuns = loadAllTime(store); // every run saved in earlier sessions (file + browser copy)
+let fileStatus = 'none'; // 'ok' once the scores file has been read, 'needs-permission' if Chrome must ask
 const SKIP_GUARD_MS = 400; // ignore the key/click that started the run
 
 const game = createGame(canvas.getContext('2d'), input, { onGameOver });
-if (new URLSearchParams(location.search).has('debug')) window.pip = { game, session: () => session };
+if (new URLSearchParams(location.search).has('debug')) window.pip = { game, session: () => session, saved: () => savedRuns };
 
 startLoop(() => {
   if (input.consume('pause')) togglePause();
@@ -115,15 +119,27 @@ function onGameOver(run, cause) {
   $('over-title').textContent = cause === 'apple' ? 'Apple got you!' : 'Game over';
   $('over-detail').textContent = `${lastRun.player} scored ${lastRun.score} · ${plural(lastRun.coins, 'coin')} · `
     + `${Math.floor(lastRun.distanceM)} m · ${lastRun.punched} punched · ${plural(lastRun.fights, 'Apple fight')} survived`;
+  $('new-best').classList.toggle('hidden', !isNewAllTimeBest(savedRuns, session, lastRun));
   renderBoard();
   show('screen-over');
   $('btn-again').focus();
 }
 
 function renderBoard() {
+  const allTime = boardMode === 'alltime';
+  $('tab-alltime').classList.toggle('active', allTime);
+  $('tab-session').classList.toggle('active', !allTime);
+  $('tab-alltime').setAttribute('aria-selected', String(allTime));
+  $('tab-session').setAttribute('aria-selected', String(!allTime));
+  $('btn-load-scores').classList.toggle('hidden', !(allTime && fileStatus === 'needs-permission'));
+  const note = allTime && !savedRuns.length && fileStatus !== 'needs-permission'
+    ? 'No saved scores yet. Runs show up here for good once you end and save a session.' : '';
+  $('board-note').textContent = note;
+  $('board-note').classList.toggle('hidden', !note);
+  const rows = allTime ? allTimeBoard(savedRuns, session) : leaderboard(session);
   const body = $('board-body');
   body.replaceChildren();
-  leaderboard(session).forEach((r, i) => {
+  rows.forEach((r, i) => {
     const tr = document.createElement('tr');
     if (lastRun && r.endedAt === lastRun.endedAt && r.player === lastRun.player) tr.className = 'current';
     [i + 1, r.player, r.score, r.coins, `${Math.floor(r.distanceM)} m`].forEach((v, col) => {
@@ -134,6 +150,20 @@ function renderBoard() {
     });
     body.appendChild(tr);
   });
+}
+
+function setBoardMode(mode) {
+  boardMode = mode;
+  renderBoard();
+}
+
+// Read the scores file from the remembered folder. `ask` only straight after a click.
+async function refreshSavedRuns(ask = false) {
+  const result = await loadSavedRuns(browserDeps(explainFolderPick), { ask });
+  if (result.status !== 'none') fileStatus = result.status;
+  if (result.status === 'ok') savedRuns = mergeRuns(result.runs, loadAllTime(store));
+  if (visibleOverlay() === 'screen-over') renderBoard();
+  return result;
 }
 
 // ---------- saving ----------
@@ -160,6 +190,10 @@ function describe(result) {
 
 const persist = singleFlight(async (target) => {
   const result = await saveSession(target, browserDeps(explainFolderPick));
+  if (result.method === 'file' || result.method === 'download') {
+    savedRuns = mergeRuns(savedRuns, addToAllTime(store, target));
+  }
+  if (result.method === 'file') await refreshSavedRuns(false); // permission is granted now: pick up older runs too
   // A browser download can't be confirmed, so keep a copy that can be downloaded again.
   if (result.method === 'download') saveSessionToStorage(store, target, LAST_SAVED_KEY);
   else if (result.method === 'file') clearSessionStorage(store, LAST_SAVED_KEY);
@@ -194,6 +228,18 @@ $('player-name').addEventListener('keydown', (e) => {
 $('btn-again').addEventListener('click', beginRun);
 $('btn-switch').addEventListener('click', openNameScreen);
 $('btn-end').addEventListener('click', endSession);
+$('tab-alltime').addEventListener('click', () => setBoardMode('alltime'));
+$('tab-session').addEventListener('click', () => setBoardMode('session'));
+$('btn-load-scores').addEventListener('click', async () => {
+  $('btn-load-scores').disabled = true;
+  try {
+    const r = await refreshSavedRuns(true);
+    if (r.status === 'ok') toast(`Loaded ${plural(r.runs.length, 'saved run')} from your folder.`, 3000);
+    else toast('Chrome did not allow access, so only scores saved in this browser are shown.', 5000);
+  } finally {
+    $('btn-load-scores').disabled = false;
+  }
+});
 $('btn-redownload').addEventListener('click', async () => {
   const last = loadSessionFromStorage(store, LAST_SAVED_KEY);
   if (!last) return;
@@ -209,6 +255,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function boot() {
+  refreshSavedRuns(false); // silent: loads straight away if Chrome already allows the folder
   const stored = loadSessionFromStorage(store);
   if (!stored || !stored.runs.length) { openNameScreen(); return; }
   const n = stored.runs.length;

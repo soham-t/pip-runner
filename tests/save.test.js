@@ -1,6 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import {
   csvEscape, appendCsv, CSV_HEADER, FILE_NAME, fallbackFilename, saveSession, singleFlight, runToRow, createDownloader,
+  parseCsv, loadSavedRuns,
 } from '../js/save.js';
 
 const HEADER = 'date,time,session_id,player,score,coins,distance_m,obstacles_punched,fights_survived,banknotes';
@@ -145,4 +146,67 @@ test('save: the download link stays alive long enough for slow "Allow download?"
   assert(calls.scheduled[0].ms >= 30000, `revoked after only ${calls.scheduled[0].ms} ms`);
   calls.scheduled[0].fn();
   eq(calls.revoked, ['blob:x']);
+});
+
+test('save: parseCsv reads back exactly what appendCsv wrote, tricky names included', () => {
+  const s = session();
+  s.runs.push({ player: '=SUM(A1)', score: 7, coins: 0, distanceM: 3, punched: 0, fights: 0, banknotes: 0, endedAt: new Date(2026, 11, 10, 9, 21, 0).toISOString() });
+  s.runs.push({ player: 'Say "hi"', score: 8, coins: 1, distanceM: 4.9, punched: 1, fights: 0, banknotes: 2, endedAt: new Date(2026, 11, 10, 9, 22, 0).toISOString() });
+  const runs = parseCsv(appendCsv('', s));
+  eq(runs.map((r) => r.player), ['Asha', 'Ravi, Jr', '=SUM(A1)', 'Say "hi"']);
+  eq(runs[0], {
+    sessionId: '20261210-090000', player: 'Asha', score: 512, coins: 20, distanceM: 211,
+    punched: 3, fights: 1, banknotes: 4, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString(),
+  });
+});
+
+test('save: parseCsv skips blank, short and non-numeric rows and survives Windows line endings', () => {
+  const text = `${HEADER}\r\n2026-12-10,09:15:30,s1,Asha,512,20,211,3,1,4\r\n\r\nold,row\r\n2026-12-10,09:16:00,s1,Bo,abc,1,1,0,0,0\r\n`;
+  const runs = parseCsv(text);
+  eq(runs.length, 1);
+  eq(runs[0].player, 'Asha');
+  eq(parseCsv(''), []);
+  eq(parseCsv(null), []);
+});
+
+function readDir({ content = null, perm = 'granted', after = perm } = {}) {
+  const calls = { requested: 0 };
+  let state = perm;
+  return {
+    calls,
+    queryPermission: async () => state,
+    requestPermission: async () => { calls.requested++; state = after; return state; },
+    getFileHandle: async (name, opts) => {
+      assert(name === FILE_NAME && !opts?.create, 'reads without creating the file');
+      if (content === null) { const e = new Error('missing'); e.name = 'NotFoundError'; throw e; }
+      return { getFile: async () => ({ text: async () => content }) };
+    },
+  };
+}
+const SAVED = `${HEADER}\n2026-12-09,20:00:00,s0,Asha,900,30,400,5,2,6\n`;
+
+test('save: loadSavedRuns reads the scores file from the remembered folder', async () => {
+  const r = await loadSavedRuns(deps({ getStoredDir: async () => readDir({ content: SAVED }) }));
+  eq(r.status, 'ok');
+  eq(r.runs.map((x) => [x.player, x.score]), [['Asha', 900]]);
+});
+
+test('save: loadSavedRuns never pops a permission prompt unless asked to', async () => {
+  const dir = readDir({ content: SAVED, perm: 'prompt', after: 'granted' });
+  const quiet = await loadSavedRuns(deps({ getStoredDir: async () => dir }));
+  eq(quiet, { status: 'needs-permission', runs: [] });
+  eq(dir.calls.requested, 0);
+  const asked = await loadSavedRuns(deps({ getStoredDir: async () => dir }), { ask: true });
+  eq(dir.calls.requested, 1);
+  eq(asked.status, 'ok'); eq(asked.runs.length, 1);
+});
+
+test('save: loadSavedRuns handles no folder, no file, refused permission and unsupported browsers', async () => {
+  eq(await loadSavedRuns(deps()), { status: 'none', runs: [] });
+  eq(await loadSavedRuns(deps({ fsSupported: false, getStoredDir: async () => readDir({ content: SAVED }) })), { status: 'none', runs: [] });
+  eq(await loadSavedRuns(deps({ getStoredDir: async () => readDir() })), { status: 'ok', runs: [] });
+  const refused = readDir({ content: SAVED, perm: 'prompt', after: 'denied' });
+  eq(await loadSavedRuns(deps({ getStoredDir: async () => refused }), { ask: true }), { status: 'needs-permission', runs: [] });
+  const broken = { queryPermission: async () => { throw new Error('stale handle'); } };
+  eq(await loadSavedRuns(deps({ getStoredDir: async () => broken })), { status: 'none', runs: [] });
 });
