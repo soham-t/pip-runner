@@ -137,7 +137,7 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false } = {}
   }
 }
 
-export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false } = {}) {
+export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false } = {}) {
   const flip = facing === 'right';
   const img = sprite('apple', APPLE_ROWS, APPLE_PAL);
   const bob = carpet ? 0 : Math.floor(t / 6) % 2; // no running bounce while riding the carpet
@@ -147,8 +147,73 @@ export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, br
   blit(ctx, img, x, y, flip);
   const front = flip ? x + img.width + 2 : x - 12;
   const back = flip ? x - 20 : x + img.width - 6;
-  if (bottle) drawBottle(ctx, front, y + (raised ? 22 : 44));
+  if (slap === 'windup') drawRaisedHand(ctx, flip ? x + 6 : x + img.width - 6, y + 26);
+  else if (slap) drawSlapHand(ctx, flip ? x + img.width - 4 : x + 4, y + 30, flip ? 1 : -1);
+  else if (bottle) drawBottle(ctx, front, y + (raised ? 22 : 44));
   if (briefcase) drawBriefcase(ctx, back, y + 52);
+}
+
+// Hand drawn back high above the shoulder, ready to swing. (x, y) is the shoulder.
+function drawRaisedHand(ctx, x, y) {
+  ctx.fillStyle = '#2d2a3e';
+  ctx.fillRect(x - 4, y - 26, 9, 28);
+  ctx.fillStyle = '#f1c27d';
+  rr(ctx, x - 8, y - 46, 16, 22, 6); ctx.fill();
+  ctx.strokeStyle = '#b8864b'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+// Sleeve reaching out with a big open palm. (x, y) is the shoulder; dir is -1 (left) or 1 (right).
+function drawSlapHand(ctx, x, y, dir) {
+  const reach = 26;
+  ctx.fillStyle = '#2d2a3e';
+  ctx.fillRect(dir < 0 ? x - reach : x, y - 4, reach, 9);
+  const hx = x + dir * (reach + 6);
+  ctx.fillStyle = '#f1c27d';
+  rr(ctx, hx - 8, y - 14, 16, 22, 6); ctx.fill();
+  ctx.fillRect(dir < 0 ? hx + 4 : hx - 10, y - 2, 6, 6); // thumb
+  ctx.strokeStyle = '#b8864b'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 3; // swoosh lines
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(hx - dir * 14, y - 12 + i * 9);
+    ctx.lineTo(hx - dir * 26, y - 14 + i * 9);
+    ctx.stroke();
+  }
+}
+
+// Little yellow stars circling a dazed head. (x, y) is the centre of the circle.
+export function drawStars(ctx, x, y, t) {
+  for (let i = 0; i < 3; i++) {
+    const a = t * 0.15 + (i * Math.PI * 2) / 3;
+    const sx = x + Math.cos(a) * 18;
+    const sy = y + Math.sin(a) * 6;
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 ? 2.5 : 6;
+      const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+      ctx.lineTo(sx + Math.cos(ang) * r, sy + Math.sin(ang) * r);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
+// Comic-book impact burst with a word in it, centred on (x, y).
+export function drawBurst(ctx, x, y, text) {
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#c62828';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let k = 0; k < 16; k++) {
+    const r = k % 2 ? 14 : 26;
+    const ang = (k * Math.PI) / 8;
+    ctx.lineTo(x + Math.cos(ang) * r * 1.5, y + Math.sin(ang) * r);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.font = 'bold 16px "Trebuchet MS", system-ui, sans-serif';
+  ctx.fillStyle = '#c62828'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 1);
 }
 
 // Flying carpet: a rippling purple rug with gold trim and tassels. (x, y) is its top-left edge.

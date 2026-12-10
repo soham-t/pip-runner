@@ -45,6 +45,7 @@ export const sfx = {
   jump: () => tone(330, 0.15, 'square', 0.05, 660),
   coin: () => { tone(988, 0.06, 'square', 0.04); tone(1319, 0.12, 'square', 0.04, null, 0.06); },
   punch: () => noise(0.08, 0.12),
+  slap: () => { noise(0.05, 0.22); tone(1200, 0.05, 'square', 0.04, 500); },
   smash: () => { noise(0.25, 0.18); tone(150, 0.2, 'sawtooth', 0.05, 60); },
   hurt: () => tone(220, 0.3, 'sawtooth', 0.07, 80),
   shot: () => tone(880, 0.07, 'square', 0.03, 440),

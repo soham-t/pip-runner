@@ -22,10 +22,12 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 
 ## High scores
 
-Every run in a session goes on the leaderboard. Press **End session & save** to save the session.
+Every run goes on the game-over leaderboard, which has two tabs: **All time** (every saved run, best first) and **This session**. Beat every earlier run and you'll see **New all-time best!** Press **End session & save** to save the session.
 
 - **Chrome / Edge on a computer:** pick your Downloads folder once, and scores are added to `pip-runner-highscores.csv`. The browser asks you to confirm on each new visit.
 - **Safari, Firefox and phones:** a CSV file is downloaded instead.
+
+All-time scores come from that CSV file and from a copy the browser keeps of every saved run. If Chrome hasn't been given access to the folder on this visit, the All time tab shows **Load all-time scores from your folder**; one click and one "Allow" brings in the file.
 
 If you close the tab before saving, the game offers to save that session next time.
 

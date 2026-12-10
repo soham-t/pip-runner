@@ -6,8 +6,9 @@ import { computeScore } from './scores.js';
 import { mulberry32 } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
+import { introBeat, introEvents, INTRO_FRAMES, CASE_X } from './intro.js';
 
-export const INTRO_FRAMES = 240;
+export { INTRO_FRAMES };
 const WARN_MIN_FRAMES = 120;
 const BANNER_FRAMES = 150;
 const END_FRAMES = 70;
@@ -62,6 +63,7 @@ export function createGame(ctx, input, { onGameOver }) {
   // ---------- phases ----------
   function tickIntro() {
     s.t++;
+    for (const e of introEvents(s.t)) sfx[e]?.();
     const pressed = input.consume('jump') || input.consume('action');
     if (pressed || s.skip || s.t >= INTRO_FRAMES) {
       s.phase = 'run';
@@ -309,20 +311,19 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function drawIntro() {
-    const t = s.t;
-    const caseX = C.PIP_X + 70;
-    let ax = null;
-    let facing = 'left';
-    let carrying = false;
-    if (t >= 60 && t < 120) ax = C.W + 20 - (C.W + 20 - (caseX + 10)) * ((t - 60) / 60);
-    else if (t >= 120 && t < 140) ax = caseX + 10;
-    else if (t >= 140) { ax = caseX + 10 + (t - 140) * 9; facing = 'right'; carrying = true; }
-    if (!carrying) art.drawBriefcase(ctx, caseX, C.GROUND_Y - 18);
-    if (ax !== null && ax < C.W + 60) {
-      art.drawApple(ctx, { x: ax, y: C.GROUND_Y - C.APPLE_H, w: C.APPLE_W, h: C.APPLE_H }, { facing, t: s.clock, briefcase: carrying });
+    const beat = introBeat(s.t);
+    const { apple, pip } = beat;
+    if (beat.briefcaseOnGround) art.drawBriefcase(ctx, CASE_X, C.GROUND_Y - 18);
+    const box = { ...pipBox(), x: s.pip.x + pip.dx };
+    art.drawPip(ctx, box, { pose: 'idle', t: s.clock });
+    if (apple.visible) { // drawn after Pip so the slapping hand lands on his cheek
+      art.drawApple(ctx, { x: apple.x, y: C.GROUND_Y - C.APPLE_H, w: C.APPLE_W, h: C.APPLE_H },
+        { facing: apple.facing, t: apple.carrying ? s.clock : 0, briefcase: apple.carrying, slap: apple.slap });
     }
-    art.drawPip(ctx, pipBox(), { pose: 'idle', t: s.clock });
-    if (t >= 140) art.drawSpeech(ctx, C.PIP_X + 10, s.pip.y - 14, 'Stop, thief!');
+    if (pip.dazed) art.drawStars(ctx, box.x + box.w / 2, box.y - 6, s.clock);
+    if (beat.burst) art.drawBurst(ctx, box.x - 10, box.y - 34, beat.burst);
+    if (beat.speech?.who === 'apple') art.drawSpeech(ctx, apple.x - 10, C.GROUND_Y - C.APPLE_H - 10, beat.speech.text);
+    if (beat.speech?.who === 'pip') art.drawSpeech(ctx, box.x + 10, box.y - 14, beat.speech.text);
     art.drawHint(ctx, 'Press any key or tap to skip');
   }
 
