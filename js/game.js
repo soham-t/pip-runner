@@ -3,7 +3,7 @@ import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize } from
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
-import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD } from './fight.js';
+import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createEnergy, tickEnergy, spendEnergy, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
@@ -26,6 +26,7 @@ const POP_FRAMES = 150;
 const BREATHER = 180;
 const CRASH = 120;
 const VICTORY_FRAMES = 180;
+const TIP_FRAMES = 240;
 const toFrames = (ms) => Math.round(ms / C.FRAME_MS);
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
 
@@ -87,6 +88,7 @@ export function createGame(ctx, input, { onGameOver }) {
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
       prevFeet: C.GROUND_Y, squashes: [],
       crouching: false,
+      energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null,
     };
     st.nextFightAt = fightAtM(rng, 1);
     return st;
@@ -134,11 +136,10 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.punchT > 0) s.punchT--;
     if (s.punchCd > 0) s.punchCd--;
     if (s.shotCd > 0) s.shotCd--;
-    s.shielding = canShield() && input.isHeld('shield');
-    if (fighting) {
+    s.shielding = tickEnergy(s.energy, canShield() && input.isHeld('shield'));
+    if (fighting) { // Pip fires with or without the shield up (spec §4.2)
       if (tapped) s.fireQueued = true;
-      if (s.shielding) s.fireQueued = false; // no firing from behind the shield
-      else if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(); s.fireQueued = false; }
+      if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(); s.fireQueued = false; }
     } else if (tapped && s.punchCd === 0) {
       s.punchT = toFrames(C.PUNCH_ACTIVE_MS);
       s.punchCd = toFrames(C.PUNCH_COOLDOWN_MS);
@@ -180,6 +181,7 @@ export function createGame(ctx, input, { onGameOver }) {
     checkBoss();
     updateFight();
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
+    if (s.tip && s.clock > s.tip.until) s.tip = null;
   }
 
   function tickEnding() {
@@ -330,6 +332,13 @@ export function createGame(ctx, input, { onGameOver }) {
     if (!comboAdd(s.combo)) return;
     s.comboPop = { text: `×${comboMult(s.combo.chain)}!`, t: 0 };
     sfx.combo();
+  }
+
+  // A one-time help line (spec §3): shown the first time its moment comes in a run.
+  function showTip(key, text) {
+    if (s.tips[key]) return;
+    s.tips[key] = true;
+    s.tip = { text, until: s.clock + TIP_FRAMES };
   }
 
   function addCoins(n) {
@@ -672,6 +681,8 @@ export function createGame(ctx, input, { onGameOver }) {
         s.apple = createApple(s.rng, s.boss ? bossCfg(s.boss.phase) : levelSpec(s.fightLevel).apple);
         if (s.apple.cfg.shoots) s.apple.atk = createAttacks(s.rng, s.apple.cfg);
         s.gun = 0; // every fight starts with the Blaster
+        s.energy = createEnergy(); // a full shield for every fight; boss phases keep what is left
+        if (s.apple.cfg.shoots) showTip('shield', 'Hold C to shield — you can still fire');
         s.capCd = s.apple.cfg.gunCap > 0 ? CAPSULE_FIRST : Infinity;
         s.banner = null;
       }
@@ -856,6 +867,7 @@ export function createGame(ctx, input, { onGameOver }) {
       score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level,
       combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
     });
+    if (canShield()) art.drawEnergy(ctx, s.energy.e / C.SHIELD_MAX, s.energy.locked);
     if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
     if (isFighting() && s.apple.state === 'fight') {
       const a = s.apple;
@@ -865,6 +877,7 @@ export function createGame(ctx, input, { onGameOver }) {
       });
     }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
+    if (s.tip) art.drawTip(ctx, s.tip.text);
     if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);
     if (game.paused) art.drawPaused(ctx);
   }

@@ -666,6 +666,25 @@ export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo 
 
 // Apple's life during a fight: starts full and drains from the right with every hit. Armour is a
 // steel bar laid over it that shrinks first. gun ({ tier, name }): Pip's gun badge, left of the bar.
+// Pip's shield energy: a thin bar under his hearts, grey while it is locked out (spec §4.2).
+export function drawEnergy(ctx, frac, locked) {
+  const w = 100;
+  const x = W - 20 - w;
+  const y = 84;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, x, y, w, 8, 4); ctx.fill();
+  const f = Math.max(0, Math.min(1, frac));
+  if (f > 0) { ctx.fillStyle = locked ? '#8a8f98' : '#7fc8ff'; rr(ctx, x, y, Math.max(6, w * f), 8, 4); ctx.fill(); }
+  label(ctx, 'SHIELD', x - 8, y - 4, 'right', 12, locked ? '#b0b4ba' : '#cfeaff');
+}
+
+// A one-time help line, under the banner spot, that never blocks play.
+export function drawTip(ctx, text) {
+  ctx.font = 'bold 22px "Trebuchet MS", system-ui, sans-serif';
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(20,10,30,0.7)'; rr(ctx, W / 2 - tw / 2 - 16, 236, tw + 32, 40, 10); ctx.fill();
+  label(ctx, text, W / 2, 245, 'center', 22, '#ffffff');
+}
+
 export function drawAppleLife(ctx, frac, { armour = null, phase = 0, gun = null } = {}) {
   const w = 300;
   const x = (W - w) / 2;

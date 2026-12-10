@@ -1,5 +1,5 @@
 // Apple's attacks and Pip's shield. Pure state helpers on plain objects; game.js wires them up.
-import { W, GROUND_Y, GUN_Y_OFFSET, SHOT_COOLDOWN_MS, FRAME_MS } from './constants.js';
+import { W, GROUND_Y, GUN_Y_OFFSET, SHOT_COOLDOWN_MS, FRAME_MS, SHIELD_MAX, SHIELD_DRAIN, SHIELD_RECHARGE, SHIELD_RELOCK } from './constants.js';
 import { randInt } from './rng.js';
 
 export const BLOB_SPEED = 7;
@@ -54,6 +54,30 @@ export function createBlob(appleBox, speed = BLOB_SPEED) {
 // The bubble in front of and above Pip while he holds the shield.
 export function shieldBox(pip) {
   return { x: pip.x - 6, y: pip.y - 14, w: pip.w + 30, h: pip.h + 20 };
+}
+
+// Pip's shield energy (spec §4.2).
+export function createEnergy() {
+  return { e: SHIELD_MAX, locked: false };
+}
+
+// One frame of shield energy. wantUp: C held where the shield works. Returns whether the shield is
+// up this frame. Emptying it keeps it up for that last frame, then locks it out until SHIELD_RELOCK.
+export function tickEnergy(en, wantUp) {
+  if (en.locked && en.e >= SHIELD_RELOCK) en.locked = false;
+  if (wantUp && !en.locked && en.e > 0) {
+    en.e = Math.max(0, en.e - SHIELD_DRAIN);
+    if (en.e === 0) en.locked = true;
+    return true;
+  }
+  en.e = Math.min(SHIELD_MAX, en.e + SHIELD_RECHARGE);
+  return false;
+}
+
+// Takes `cost` energy (a blocked rocket); an empty shield locks out.
+export function spendEnergy(en, cost) {
+  en.e = Math.max(0, en.e - cost);
+  if (en.e === 0) en.locked = true;
 }
 
 export const BOTTLE_FRAMES = 50;

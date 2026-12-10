@@ -375,3 +375,24 @@ test('game: the boss is drawn on his war-carpet with the phase on the life bar, 
   st.phase = 'victory';
   assert(holding !== empty, 'Pip holds the briefcase at victory');
 });
+
+test('game: a level-3 fight shows the shield tip once and the energy bar', () => {
+  const { game } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  game.debug.jumpTo(3, 300);
+  st.nextFightAt = 2 * LEVEL_M + 300.5;
+  for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
+  assert(st.tip && /Hold C/.test(st.tip.text), 'the shield tip is up');
+  const ctx = game.debug.ctx;
+  game.render();
+  const bar = Array.from(ctx.getImageData(850, 84, 60, 8).data).join();
+  st.energy.e = 0; st.energy.locked = true;
+  game.render();
+  assert(Array.from(ctx.getImageData(850, 84, 60, 8).data).join() !== bar, 'the bar shows the energy');
+  st.tips.shield = true; st.tip = null;
+  game.debug.jumpTo(4, 300);
+  st.nextFightAt = 3 * LEVEL_M + 300.5;
+  for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
+  eq(st.tip, null, 'only once per run');
+});

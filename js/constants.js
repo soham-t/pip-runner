@@ -34,6 +34,11 @@ export const INVULN_MS = 1500;
 export const SHOT_COOLDOWN_MS = 180;
 export const BULLET_SPEED = 14;
 export const GUN_Y_OFFSET = 26; // bullet height below the top of Pip's box
+export const SHIELD_MAX = 180; // shield energy (spec §4.2): 3 s of shield from full
+export const SHIELD_DRAIN = 1; // per frame while it is up
+export const SHIELD_RECHARGE = 0.67; // per frame while it is down: about 4.5 s from empty
+export const SHIELD_RELOCK = 45; // once empty it can't go up again until energy is back to this (25%)
+export const ROCKET_SHIELD_COST = 63; // a rocket blocked by the shield takes 35% of it
 
 export const APPLE_W = 44;
 export const APPLE_H = 80;

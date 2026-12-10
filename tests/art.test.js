@@ -147,3 +147,13 @@ test('art: a crouched Pip is drawn squashed from his feet', () => {
   assert(!painted(crouch, 80, 90, 80, 24), 'crouched: nothing up there');
   assert(painted(crouch, 80, 122, 80, 34), 'crouched: drawn in his box');
 });
+
+test('art: the shield energy bar and the tip banner draw; a locked bar looks different', () => {
+  const on = canvas(); art.drawEnergy(on, 1, false);
+  const off = canvas(); art.drawEnergy(off, 1, true);
+  assert(painted(on, 820, 80, 120, 16), 'energy bar drew nothing');
+  const px = (ctx) => Array.from(ctx.getImageData(900, 86, 1, 1).data).join();
+  assert(px(on) !== px(off), 'locked bar is grey');
+  const t = canvas(); art.drawTip(t, 'Hold C to shield');
+  assert(painted(t, 300, 236, 360, 40), 'tip drew nothing');
+});

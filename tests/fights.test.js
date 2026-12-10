@@ -2,14 +2,14 @@ import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import { levelSpec, fightAtM, LEVEL_M, bossCfg } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
-import { GROUND_Y, PX_PER_M, H } from '../js/constants.js';
-import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, createBlob, BOTTLE2_AHEAD } from '../js/fight.js';
+import { GROUND_Y, PX_PER_M, H, SHIELD_MAX } from '../js/constants.js';
+import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, createBlob, BOTTLE2_AHEAD, createEnergy, tickEnergy, spendEnergy } from '../js/fight.js';
 import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
 
 test('fights: Apple comes better prepared level by level', () => {
   const A = (n) => levelSpec(n).apple;
-  eq([4, 5].map((n) => A(n).shoots), [false, true]);
+  eq([2, 3].map((n) => A(n).shoots), [false, true]);
   eq([2, 3].map((n) => A(n).gunCap), [0, 2]);
   for (let n = 1; n <= 20; n++) {
     eq(A(n).armour > 0, [9, 11, 13, 15, 17, 18, 19, 20].includes(n), `armour at level ${n}`);
@@ -170,26 +170,22 @@ test('fights: holding C raises the shield, which destroys blobs', () => {
   assert(st.shielding, 'shield is up');
 });
 
-test('fights: no bullets while the shield is up, even holding Fire', () => {
+test('fights: Pip can fire with the shield up', () => {
   const { r, st } = duelAt(5);
   r.input.press('shield'); r.input.press('action');
-  let shots = 0;
-  for (let i = 0; i < 60; i++) { const before = st.shotCd; step(r); if (st.shotCd > before) shots++; }
-  eq(shots, 0);
-  eq(st.bullets.length, 0);
-  r.input.release('shield');
   step(r, 12);
-  assert(st.bullets.length > 0, 'firing resumes when the shield drops');
+  assert(st.shielding, 'shield is up');
+  assert(st.bullets.length > 0, 'and bullets fly');
 });
 
-test('fights: before level 5 and outside fights, C does nothing', () => {
-  const { r, a, st } = duelAt(4);
-  eq(a.atk, null, 'level 4 Apple never fires');
+test('fights: before level 3 and outside fights, C does nothing', () => {
+  const { r, a, st } = duelAt(2);
+  eq(a.atk, null, 'level 2 Apple never fires');
   r.input.press('shield'); r.input.press('action');
   step(r, 30);
   eq(st.shielding, false);
   assert(st.bullets.length > 0, 'Fire still works');
-  assert(!r.game.canShield(), 'no Shield button in level 4');
+  assert(!r.game.canShield(), 'no Shield button in level 2');
   const q = headless();
   q.game.debug.jumpTo(6, 100);
   q.input.press('shield');
@@ -434,4 +430,46 @@ test('fights: blobs roll at their own speed (cfg.blobSpeed)', () => {
 
 test('fights: the life cap rises at level 8', () => {
   eq([7, 8, 20].map((n) => levelSpec(n).apple.lifeCap), [50, 100, 100], 'life cap rises at level 8');
+});
+
+test('fights: shield energy lasts 180 frames, then locks out until it is back to 45', () => {
+  const en = createEnergy();
+  let up = 0;
+  while (tickEnergy(en, true)) up++;
+  eq(up, 180, 'three seconds of shield');
+  // the call that returned false was the first frame down: it recharged once
+  eq([en.e, en.locked], [0.67, true]);
+  let down = 1;
+  while (!tickEnergy(en, true)) down++;
+  eq(down, Math.ceil(45 / 0.67), 'held C all along: back up once energy reaches 45');
+});
+
+test('fights: energy recharges from empty to full in about 4.5 s, and a blocked rocket costs 63', () => {
+  const en = { e: 0, locked: false };
+  let f = 0;
+  while (en.e < SHIELD_MAX) { tickEnergy(en, false); f++; }
+  assert(f >= 265 && f <= 272, `${f} frames to full`);
+  spendEnergy(en, 63);
+  eq(en.e, SHIELD_MAX - 63);
+  spendEnergy(en, 500);
+  eq([en.e, en.locked], [0, true], 'a cost that empties it locks it out');
+});
+
+test('fights: from level 3 Apple fires, and the shield works', () => {
+  const { r, a, st } = duelAt(3);
+  assert(a.atk, 'level 3 Apple fires back');
+  assert(r.game.canShield(), 'Shield button in level 3');
+  r.input.press('shield');
+  step(r);
+  assert(st.shielding);
+});
+
+test('fights: holding C for good drops the shield after 180 frames; energy is full at each fight start', () => {
+  const { r, st } = duelAt(5);
+  eq(st.energy.e, SHIELD_MAX, 'full as the fight starts');
+  r.input.press('shield');
+  let up = 0;
+  for (let i = 0; i < 200; i++) { step(r); if (st.shielding) up++; }
+  eq(up, 180);
+  eq(st.shielding, false);
 });

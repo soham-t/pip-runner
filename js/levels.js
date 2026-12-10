@@ -33,7 +33,7 @@ export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 // Apple's fight tuning, one row per level (index 0 = level 1). Tuned with the robot players in
 // tests/robots.test.js (spec §7.2): a good player who takes capsules wins every fight with ≥ 80 px to
 // spare; one who never takes capsules loses most fights from level 8; one who fires half the time
-// loses most from level 5.
+// loses most from level 3.
 // creep: Apple's speed towards Pip in px/frame at the start of a fight (it ramps up as the fight goes
 //   on). It sits between the Blaster's pushback (18 px / 11 frames ≈ 1.64 px/frame) and the Double's
 //   (≈ 5.1), so the starting gun loses ground and upgrades win it back. It steps up at levels 5, 8
@@ -141,7 +141,7 @@ export function levelSpec(n) {
       lifeBonus: APPLE_TUNE[n - 1].lifeBonus,
       lifeCap: APPLE_TUNE[n - 1].lifeCap,
       creep: APPLE_TUNE[n - 1].creep,
-      shoots: n >= 5,
+      shoots: n >= 3,
       armour: APPLE_TUNE[n - 1].armour,
       mixed: n >= 13,
       warn: n >= 17 ? 22 : 30,
