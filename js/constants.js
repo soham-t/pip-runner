@@ -49,6 +49,7 @@ export const WALL_W = 64;
 export const WALL_H = 170;
 export const GRUMBLE_W = 56;
 export const GRUMBLE_H = 160;
+export const STOMP_BOUNCE = -7; // vy after squashing a Grumble: about half a jump
 export const SPIKE_W = 60;
 export const SPIKE_H = 30;
 export const BARREL_R = 22;

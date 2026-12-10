@@ -44,6 +44,7 @@ test('art: every sprite paints pixels where it is drawn', () => {
     ['barrel', (c) => art.drawBarrel(c, { x: 100, y: 100, w: 44, h: 44 }, 0.5)],
     ['wall', (c) => art.drawWall(c, { x: 100, y: 100, w: 64, h: 170 })],
     ['grumble', (c) => art.drawGrumble(c, { x: 100, y: 100, w: 56, h: 160 }, 3)],
+    ['squashed grumble', (c) => art.drawSquashedGrumble(c, { x: 100, y: 100, w: 56, h: 160 }, 0)],
     ['platform', (c) => art.drawPlatform(c, { x: 100, y: 100, w: 120, h: 16 })],
     ['log', (c) => art.drawFloat(c, { x: 100, y: 100, w: 80, h: 16 }, 'log')],
     ['lily pad', (c) => art.drawFloat(c, { x: 100, y: 100, w: 56, h: 16 }, 'pad')],

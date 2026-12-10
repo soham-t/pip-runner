@@ -66,3 +66,14 @@ export function jumpProfile(held) {
   } while (!b.onGround && frames < 300);
   return { maxHeight, airFrames: frames, path };
 }
+
+export const STOMP_SLOP = 8; // contact checks shrink both boxes by 4 px, so a stomp still counts that low
+
+// A falling Pip squashes a Grumble when his feet cross its top this frame and his centre is over its
+// body (spec §5.1). pip ({ x, y, w, h, vy }) and o share one coordinate space; prevFeet is the y of
+// his feet before this frame's move.
+export function stomps(prevFeet, pip, o) {
+  const feet = pip.y + pip.h;
+  const cx = pip.x + pip.w / 2;
+  return pip.vy > 0 && prevFeet <= o.y + STOMP_SLOP && feet >= o.y && cx >= o.x && cx <= o.x + o.w;
+}

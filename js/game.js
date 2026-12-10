@@ -1,5 +1,5 @@
 import * as C from './constants.js';
-import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
+import { createBody, startJump, stepBody, aabb, punchBox, stomps } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
@@ -85,6 +85,7 @@ export function createGame(ctx, input, { onGameOver }) {
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
       fight: 'none', fightT: 0, apple: null, fightLevel: 1, boss: null, champion: false,
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
+      prevFeet: C.GROUND_Y, squashes: [],
     };
     st.nextFightAt = fightAtM(rng, 1);
     return st;
@@ -148,6 +149,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.phase !== 'run') return;
     const left = s.scrollX + p.x;
     bobFloats(w, s.clock, p, left);
+    s.prevFeet = p.y + p.h;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     if (p.y > C.H) {
       liquidFx(gapAt(w, left + p.w / 2));
@@ -454,6 +456,15 @@ export function createGame(ctx, input, { onGameOver }) {
         scorePunch(box, o.type === 'wall' ? '#b5552b' : '#8e44ad');
         continue;
       }
+      if (o.type === 'grumble' && stomps(s.prevFeet, { ...p, vy: s.pip.vy }, box)) {
+        o.alive = false;
+        s.squashes.push({ x: o.x, y: o.y, w: o.w, h: o.h, t: 0 });
+        s.pip.y = box.y - s.pip.h;
+        s.pip.vy = C.STOMP_BOUNCE;
+        s.pip.onGround = false;
+        scorePunch(box, '#8e44ad');
+        continue;
+      }
       if (s.powers.star > 0 && aabb(shrink(p, 4), shrink(box, 4))) {
         o.alive = false;
         scorePunch(box, '#ffd23f');
@@ -686,6 +697,8 @@ export function createGame(ctx, input, { onGameOver }) {
   function tickParticles() {
     for (const q of s.particles) { q.x += q.vx; q.y += q.vy; q.vy += 0.3; q.life--; }
     s.particles = s.particles.filter((q) => q.life > 0);
+    for (const q of s.squashes) q.t++;
+    s.squashes = s.squashes.filter((q) => q.t < 30);
   }
 
   // ---------- drawing ----------
@@ -767,6 +780,7 @@ export function createGame(ctx, input, { onGameOver }) {
       else if (o.type === 'wall') art.drawWall(ctx, b);
       else art.drawGrumble(ctx, b, s.clock);
     }
+    for (const q of s.squashes) if (onScreen(q.x - sx, q.w)) art.drawSquashedGrumble(ctx, { x: q.x - sx, y: q.y, w: q.w, h: q.h }, q.t);
     for (const n of s.notes) art.drawBanknote(ctx, n.x - sx, n.y, s.clock);
     for (const b of s.bullets) art.drawBullet(ctx, b);
     for (const sh of s.shots) {

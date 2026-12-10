@@ -377,6 +377,26 @@ export function drawGrumble(ctx, b, t) {
   }
 }
 
+// A stomped Grumble: flattened to its purple cap with crossed-out eyes, fading over 30 frames.
+export function drawSquashedGrumble(ctx, b, t) {
+  const cx = b.x + b.w / 2;
+  const base = b.y + b.h;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - t / 30);
+  ctx.fillStyle = '#f3e2c0';
+  rr(ctx, cx - b.w * 0.45, base - 18, b.w * 0.9, 18, 6); ctx.fill();
+  ctx.fillStyle = '#8e44ad';
+  ctx.beginPath(); ctx.ellipse(cx, base - 16, b.w / 2 + 14, 14, 0, Math.PI, 0); ctx.fill();
+  ctx.strokeStyle = '#111111'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const ex of [cx - 9, cx + 9]) {
+    ctx.moveTo(ex - 4, base - 12); ctx.lineTo(ex + 4, base - 6);
+    ctx.moveTo(ex + 4, base - 12); ctx.lineTo(ex - 4, base - 6);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawPlatform(ctx, b) {
   ctx.fillStyle = '#c8643b'; ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.fillStyle = '#e88a55'; ctx.fillRect(b.x, b.y, b.w, 3);
