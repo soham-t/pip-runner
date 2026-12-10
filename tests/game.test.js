@@ -116,3 +116,24 @@ test('game: steady firing survives the fight, earns +100 and banknotes, then obs
   assert(st.world.spawnHazards, 'obstacles spawn again');
   assert(st.nextFightAt > st.coins, 'next fight is scheduled ahead');
 });
+
+test('game: holding Fire shoots at the full rate (one shot every 180 ms)', () => {
+  const { game, input } = setup();
+  game.start('Holder', 9); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  clearAhead(st);
+  st.lives = 99; st.nextFightAt = 0;
+  for (let i = 0; i < 2000 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
+  assert(st.apple && st.apple.state === 'fight', 'fight started');
+  input.press('action');
+  let shots = 0;
+  let prevCd = st.shotCd;
+  for (let i = 0; i < 66; i++) {
+    st.invuln = 999;
+    game.update();
+    if (st.shotCd > prevCd) shots++;
+    prevCd = st.shotCd;
+  }
+  input.release('action');
+  assert(shots >= 6, `only ${shots} shots in 66 frames while holding Fire`);
+});

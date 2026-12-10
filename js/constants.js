@@ -28,7 +28,6 @@ export const LIVES = 3;
 export const INVULN_MS = 1500;
 
 export const SHOT_COOLDOWN_MS = 180;
-export const SHOT_HOLD_COOLDOWN_MS = 360; // holding the button fires at half rate; tapping is faster
 export const BULLET_SPEED = 14;
 export const GUN_Y_OFFSET = 26; // bullet height below the top of Pip's box
 

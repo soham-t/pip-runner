@@ -87,7 +87,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.shotCd > 0) s.shotCd--;
     if (fighting) {
       if (tapped) s.fireQueued = true;
-      if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(s.fireQueued); s.fireQueued = false; }
+      if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(); s.fireQueued = false; }
     } else if (tapped && s.punchCd === 0) {
       s.punchT = toFrames(C.PUNCH_ACTIVE_MS);
       s.punchCd = toFrames(C.PUNCH_COOLDOWN_MS);
@@ -214,9 +214,9 @@ export function createGame(ctx, input, { onGameOver }) {
     s.notes = s.notes.filter((n) => !n.taken && n.y < C.H + 20 && n.x - s.scrollX > -40);
   }
 
-  function fire(tapped) {
+  function fire() {
     s.bullets.push({ x: s.pip.x + s.pip.w + 18, y: s.pip.y + C.GUN_Y_OFFSET, w: 12, h: 5 });
-    s.shotCd = toFrames(tapped ? C.SHOT_COOLDOWN_MS : C.SHOT_HOLD_COOLDOWN_MS);
+    s.shotCd = toFrames(C.SHOT_COOLDOWN_MS); // same rate whether tapping or holding
     sfx.shot();
   }
 
