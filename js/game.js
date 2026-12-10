@@ -33,6 +33,7 @@ export function createGame(ctx, input, { onGameOver }) {
     paused: false,
     get phase() { return s ? s.phase : 'idle'; },
     debug: {
+      get ctx() { return ctx; },
       get state() { return s; },
       // Tests only: put Pip at `intoM` metres into level n, on a clear screen.
       jumpTo(n, intoM = 0) {
@@ -529,6 +530,7 @@ export function createGame(ctx, input, { onGameOver }) {
         return;
       }
       if (ev.includes('flee')) {
+        if (a.atk) { a.atk.aiming = false; a.atk.queue = []; }
         s.shots = [];
         s.fights++;
         s.points += C.POINTS.fight;
@@ -595,7 +597,6 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const c of b.clouds) if (c.x - b.x + c.w > 0 && c.x - b.x < C.W) art.drawCloud(ctx, { x: c.x - b.x, y: c.y, w: c.w, h: c.h });
     for (const c of b.coins) if (!c.taken && c.x - b.x > -20 && c.x - b.x < C.W + 20) art.drawCoin(ctx, c.x - b.x, c.y, s.clock + c.x * 0.05);
     art.drawPip(ctx, pipBox(), { pose: s.pip.onGround ? 'run' : 'jump', t: s.clock, rainbow: s.powers.star > 0 });
-    if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
       score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: s.scrollX / C.PX_PER_M, level: s.level,
@@ -656,6 +657,7 @@ export function createGame(ctx, input, { onGameOver }) {
       });
     }
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0 });
+    if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
       score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level,

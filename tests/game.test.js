@@ -248,3 +248,24 @@ test('game: falling into a pit far forward respawns Pip past that pit', () => {
   eq(st.pip.x, PIP_X);
   assert(st.scrollX + PIP_X > pit.x + pit.w, 'the pit is behind Pip after respawning');
 });
+
+test('game: the shield bubble is drawn while C is held in a level-5 fight (and not before)', () => {
+  const { game, input } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  game.debug.jumpTo(5, 300);
+  st.nextFightAt = 4 * 1000 + 300.5;
+  for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
+  assert(st.apple && st.apple.state === 'fight', 'level 5 fight started');
+  clearAhead(st); st.world.steps = []; st.apple.atk.cd = 99999; // no blobs, nothing but flat ground
+  const ctx = game.debug.ctx;
+  input.press('shield');
+  game.update();
+  assert(st.shielding, 'shield is up');
+  const bx = st.pip.x + st.pip.w + 4, by = st.pip.y + 8; // inside the bubble, clear of Pip's own sprite
+  const sample = () => { game.render(); return Array.from(ctx.getImageData(bx, by, 16, 16).data).join(','); };
+  const up = sample(); // same frame rendered twice, only the shield flag differs
+  st.shielding = false;
+  const down = sample();
+  assert(up !== down, 'the bubble is painted in front of Pip while the shield is up');
+});

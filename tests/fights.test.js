@@ -153,7 +153,10 @@ test('fights: holding C raises the shield, which destroys blobs', () => {
   st.lives = 3; st.invuln = 0;
   a.atk.cd = 1;
   r.input.press('shield');
-  live(r, 160);
+  let seen = 0;
+  for (let i = 0; i < 160; i++) { r.game.update(); seen = Math.max(seen, st.shots.length); }
+  assert(seen >= 1, 'a blob was thrown');
+  eq(st.shots.length, 0, 'and the shield destroyed it');
   eq(st.lives, 3);
   assert(st.shielding, 'shield is up');
 });
