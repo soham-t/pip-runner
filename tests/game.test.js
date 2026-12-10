@@ -1,7 +1,8 @@
 import { test, assert, eq } from './harness.js';
 import { createGame, INTRO_FRAMES } from '../js/game.js';
 import { createInput } from '../js/input.js';
-import { W, GROUND_Y, WALL_W, WALL_H } from '../js/constants.js';
+import { W, H, GROUND_Y, WALL_W, WALL_H, PIP_X, PIP_W, PIP_MIN_X, PIP_MAX_X, PIP_WALK, APPLE_START_GAP } from '../js/constants.js';
+import { appleBox } from '../js/apple.js';
 
 function setup() {
   const c = document.createElement('canvas');
@@ -135,4 +136,115 @@ test('game: holding Fire shoots at the full rate (one shot every 180 ms)', () =>
   }
   input.release('action');
   assert(shots >= 6, `only ${shots} shots in 66 frames while holding Fire`);
+});
+
+function runningClear(seed = 3) {
+  const { game, input, over } = setup();
+  game.start('Walker', seed); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  clearAhead(st);
+  st.lives = 99; st.nextFightAt = 1e9;
+  return { game, input, st, over };
+}
+
+test('game: Pip walks forward and back, stops at both limits and stays put when you let go', () => {
+  eq([PIP_MIN_X, PIP_MAX_X], [40, W / 2 - PIP_W]);
+  const { game, input, st } = runningClear();
+  eq(st.pip.x, PIP_X);
+  input.press('right');
+  for (let i = 0; i < 10; i++) game.update();
+  eq(st.pip.x, PIP_X + 10 * PIP_WALK);
+  for (let i = 0; i < 300; i++) game.update();
+  eq(st.pip.x, PIP_MAX_X, 'no further than the middle of the screen');
+  input.release('right');
+  for (let i = 0; i < 30; i++) game.update();
+  eq(st.pip.x, PIP_MAX_X, 'stays where he is');
+  input.press('left');
+  for (let i = 0; i < 300; i++) game.update();
+  eq(st.pip.x, PIP_MIN_X, 'no further back than near the left edge');
+});
+
+test('game: Pip can steer while in the air', () => {
+  const { game, input, st } = runningClear();
+  input.press('jump'); game.update(); input.release('jump');
+  input.press('right');
+  for (let i = 0; i < 8; i++) game.update();
+  assert(!st.pip.onGround, 'still airborne');
+  eq(st.pip.x, PIP_X + 8 * PIP_WALK);
+});
+
+function inFight(seed) {
+  const r = runningClear(seed);
+  r.st.nextFightAt = 0;
+  for (let i = 0; i < 2000 && !(r.st.apple && r.st.apple.state === 'fight'); i++) { r.st.invuln = 999; r.game.update(); }
+  assert(r.st.apple && r.st.apple.state === 'fight', 'fight started');
+  return r;
+}
+
+test('game: walking toward Apple closes the gap; stepping back opens it; Apple stays put on screen', () => {
+  const still = inFight(11);
+  const walker = inFight(11);
+  eq(walker.st.apple.gap, still.st.apple.gap, 'same starting point');
+  walker.input.press('right');
+  for (let i = 0; i < 20; i++) { still.st.invuln = walker.st.invuln = 999; still.game.update(); walker.game.update(); }
+  eq(+(still.st.apple.gap - walker.st.apple.gap).toFixed(6), 20 * PIP_WALK);
+  eq(+appleBox(walker.st.apple, walker.st.pip.x).x.toFixed(6), +appleBox(still.st.apple, still.st.pip.x).x.toFixed(6),
+    'walking moves Pip, not Apple');
+  walker.input.release('right'); walker.input.press('left');
+  const before = walker.st.apple.gap;
+  for (let i = 0; i < 20; i++) { walker.st.invuln = 999; walker.game.update(); }
+  assert(walker.st.apple.gap > before, 'stepping back opens space');
+});
+
+test('game: walking into Apple ends the game', () => {
+  const { game, input, st, over } = inFight(12);
+  st.apple.gap = 30;
+  input.press('right');
+  for (let i = 0; i < 200 && !over(); i++) game.update();
+  eq(over()?.cause, 'apple');
+});
+
+test('game: after losing a life Pip starts again at his usual spot', () => {
+  const { game, input, st } = runningClear();
+  input.press('right');
+  for (let i = 0; i < 40; i++) game.update();
+  input.release('right');
+  assert(st.pip.x > PIP_X);
+  st.pip.y = H + 10;
+  game.update();
+  eq(st.pip.x, PIP_X);
+});
+
+test('game: bullets and punches come from where Pip actually is', () => {
+  const { game, input, st } = inFight(13);
+  input.press('right');
+  for (let i = 0; i < 30; i++) { st.invuln = 999; game.update(); }
+  input.release('right');
+  st.shotCd = 0;
+  input.press('action'); game.update(); input.release('action');
+  const b = st.bullets[st.bullets.length - 1];
+  eq(b.x, st.pip.x + PIP_W + 18 + 14, 'fired from Pip and moved one step');
+
+  const r = runningClear(14);
+  r.input.press('right');
+  for (let i = 0; i < 40; i++) r.game.update();
+  r.input.release('right');
+  r.st.world.obstacles.push(wallAhead(r.st));
+  r.input.press('action'); r.game.update(); r.input.release('action');
+  for (let i = 0; i < 25; i++) r.game.update();
+  eq(r.st.punched, 1, 'the wall in front of the moved Pip was punched');
+});
+
+test('game: falling into a pit far forward respawns Pip past that pit', () => {
+  const { game, input, st } = runningClear();
+  input.press('right');
+  for (let i = 0; i < 80; i++) game.update();
+  input.release('right');
+  const worldX = st.scrollX + st.pip.x + PIP_W / 2;
+  const pit = { x: worldX - 40, w: 120 };
+  st.world.gaps.push(pit);
+  st.pip.y = H + 10;
+  game.update();
+  eq(st.pip.x, PIP_X);
+  assert(st.scrollX + PIP_X > pit.x + pit.w, 'the pit is behind Pip after respawning');
 });

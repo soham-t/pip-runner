@@ -8,15 +8,17 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 
 | Action | Keyboard | Phone / tablet |
 |---|---|---|
+| Move forward / back | → / ← or D / A | ▶ / ◀ buttons |
 | Jump (hold for higher) | Space, ↑ or W | Jump button |
 | Punch (Fire during Apple fights) | X or J | Punch / Fire button |
 | Pause | P or Esc | ❚❚ |
 | Mute | M | — |
 
+- **Move** forward to reach coins sooner (riskier), or drop back for more time to react. The world keeps scrolling either way.
 - **Jump** over spikes, gaps and rolling barrels.
 - **Punch** through cracked walls and spiky Grumbles. They're too tall to jump.
 - **Coins:** collect them along the ground, in arcs over gaps, and on floating platforms.
-- **Apple fights:** Apple comes back every so often. Obstacles stop and Pip draws a blaster. Keep firing to push Apple back, because if he reaches you with the poison bottle it's game over. Survive until he runs off.
+- **Apple fights:** Apple comes back every so often. Obstacles stop and Pip draws a blaster. Every hit takes a chunk off Apple's life bar at the top and pushes him back. Empty the bar and he flies off. If he reaches you with the poison bottle, it's game over.
 
 **Score** = metres + 10 per coin + 25 per punch + 5 per banknote + 100 per Apple fight survived.
 

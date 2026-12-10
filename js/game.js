@@ -96,6 +96,7 @@ export function createGame(ctx, input, { onGameOver }) {
       sfx.punch();
     }
 
+    walk((input.isHeld('right') ? 1 : 0) - (input.isHeld('left') ? 1 : 0));
     const left = s.scrollX + p.x;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     if (p.y > C.H) {
@@ -142,10 +143,23 @@ export function createGame(ctx, input, { onGameOver }) {
     }
   }
 
+  // Move Pip along the screen. Apple's gap is measured from Pip, so shift it to keep Apple in place.
+  function moveTo(x) {
+    const dx = x - s.pip.x;
+    s.pip.x = x;
+    if (s.apple) s.apple.gap -= dx;
+  }
+
+  function walk(dir) {
+    if (dir) moveTo(Math.min(C.PIP_MAX_X, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
+  }
+
   function respawn() {
     const p = s.pip;
+    const fellAt = s.scrollX + p.x + p.w / 2; // find the pit where he actually fell...
+    const g = gapAt(s.world, fellAt) || s.world.gaps.filter((q) => q.x < fellAt).pop();
+    moveTo(C.PIP_X); // ...then put him back at his usual spot, past that pit
     const center = s.scrollX + p.x + p.w / 2;
-    const g = gapAt(s.world, center) || s.world.gaps.filter((q) => q.x < center).pop();
     if (g) s.scrollX += Math.max(0, g.x + g.w + 40 - center);
     p.y = C.GROUND_Y - p.h;
     p.vy = 0;
@@ -225,7 +239,7 @@ export function createGame(ctx, input, { onGameOver }) {
   function updateBullets() {
     for (const b of s.bullets) b.x += C.BULLET_SPEED;
     if (s.apple && s.apple.state === 'fight') {
-      const ab = appleBox(s.apple);
+      const ab = appleBox(s.apple, s.pip.x);
       for (const b of s.bullets) {
         if (!b.dead && aabb(b, ab) && appleHit(s.apple)) {
           b.dead = true;
@@ -251,7 +265,7 @@ export function createGame(ctx, input, { onGameOver }) {
       }
     } else if (s.fight === 'warn') {
       s.fightT++;
-      const pipFront = s.scrollX + C.PIP_X - 10;
+      const pipFront = s.scrollX + s.pip.x - 10;
       const ahead = w.obstacles.some((o) => o.alive && o.x + o.w > pipFront);
       if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
         s.fight = 'fight';
@@ -260,7 +274,7 @@ export function createGame(ctx, input, { onGameOver }) {
       }
     } else if (s.fight === 'fight') {
       const a = s.apple;
-      const ev = appleUpdate(a);
+      const ev = appleUpdate(a, s.pip.x);
       if (ev.includes('reached')) {
         s.phase = 'poisoned';
         s.t = 0;
@@ -355,7 +369,7 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const n of s.notes) art.drawBanknote(ctx, n.x - sx, n.y, s.clock);
     for (const b of s.bullets) art.drawBullet(ctx, b);
     if (s.apple) {
-      art.drawApple(ctx, appleBox(s.apple), {
+      art.drawApple(ctx, appleBox(s.apple, s.pip.x), {
         facing: s.apple.state === 'flee' ? 'right' : 'left',
         t: s.clock,
         raised: s.apple.state === 'fight',

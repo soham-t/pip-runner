@@ -19,6 +19,9 @@ export const SPEED_STEP_M = 50;
 export const PIP_X = 180;
 export const PIP_W = 36;
 export const PIP_H = 56;
+export const PIP_MIN_X = 40; // how far back Pip can drop (left edge of his box)
+export const PIP_MAX_X = W / 2 - PIP_W; // how far forward: up to the middle of the screen
+export const PIP_WALK = 3.5; // px per frame on top of the scrolling world
 
 export const PUNCH_ACTIVE_MS = 250;
 export const PUNCH_COOLDOWN_MS = 400;

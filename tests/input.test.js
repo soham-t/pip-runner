@@ -66,3 +66,8 @@ test('loop: a long pause (hidden tab) never fast-forwards more than 5 steps', ()
   eq(r.steps, 5);
   eq(r.acc, 0);
 });
+
+test('input: arrow keys and A/D walk left and right', () => {
+  const key = (code) => keyAction({ code, target: { tagName: 'CANVAS' } });
+  eq([key('ArrowLeft'), key('KeyA'), key('ArrowRight'), key('KeyD')], ['left', 'left', 'right', 'right']);
+});
