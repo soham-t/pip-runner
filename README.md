@@ -2,7 +2,7 @@
 
 Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump, punch and shoot your way through an endless world.
 
-**Play:** https://<username>.github.io/pip-runner/
+**Play:** https://soham-t.github.io/pip-runner/
 
 ## How to play
 
