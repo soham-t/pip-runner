@@ -38,6 +38,10 @@ export const APPLE_PUSHBACK = 40;
 export const APPLE_CARPET_LIFT = 16; // Apple hovers this high on his magic carpet
 export const APPLE_CREEP_BASE = 1.0;  // px/frame at fight start
 export const APPLE_CREEP_RAMP = 0.04; // px/frame added per second of fight
+export const APPLE_LIFE_MIN = 30; // hits needed in the first fight: random between MIN and MAX
+export const APPLE_LIFE_MAX = 45;
+export const APPLE_LIFE_STEP = 8; // extra hits for each later fight
+export const APPLE_LIFE_CAP = 90;
 
 export const WALL_W = 64;
 export const WALL_H = 170;

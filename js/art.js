@@ -473,15 +473,19 @@ export function drawHud(ctx, { score, coins, lives, distanceM }) {
   for (let i = 0; i < lives; i++) heart(ctx, W - 44 - i * 34, 52);
 }
 
-export function drawDangerBar(ctx, frac) {
+// Apple's life during a fight: starts full and drains from the right with every hit.
+export function drawAppleLife(ctx, frac) {
   const w = 300;
   const x = (W - w) / 2;
   const y = 18;
-  label(ctx, 'SURVIVE!  Keep firing', W / 2, y - 2, 'center', 16, '#ffe08a');
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'; rr(ctx, x, y + 22, w, 14, 7); ctx.fill();
+  label(ctx, 'Shoot Apple to drive him off!', W / 2, y - 2, 'center', 16, '#ffe08a');
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, x, y + 22, w, 14, 7); ctx.fill();
   const f = Math.max(0, Math.min(1, frac));
-  ctx.fillStyle = f > 0.7 ? '#ff3b3b' : f > 0.4 ? '#ff9f1c' : '#ffd23f';
-  rr(ctx, x, y + 22, Math.max(14, w * f), 14, 7); ctx.fill();
+  if (f > 0) {
+    ctx.fillStyle = f > 0.5 ? '#2ecc40' : f > 0.25 ? '#ffd23f' : '#ff3b3b';
+    rr(ctx, x, y + 22, Math.max(10, w * f), 14, 7); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; rr(ctx, x, y + 22, w, 14, 7); ctx.stroke();
   label(ctx, 'APPLE', x + w + 10, y + 19, 'left', 16, '#ff8a8a');
 }
 

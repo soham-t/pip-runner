@@ -255,7 +255,7 @@ export function createGame(ctx, input, { onGameOver }) {
       const ahead = w.obstacles.some((o) => o.alive && o.x + o.w > pipFront);
       if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
         s.fight = 'fight';
-        s.apple = createApple(s.rng);
+        s.apple = createApple(s.rng, s.fights);
         s.banner = null;
       }
     } else if (s.fight === 'fight') {
@@ -365,7 +365,7 @@ export function createGame(ctx, input, { onGameOver }) {
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run' });
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, { score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M });
-    if (isFighting() && s.apple.state === 'fight') art.drawDangerBar(ctx, 1 - s.apple.gap / C.APPLE_START_GAP);
+    if (isFighting() && s.apple.state === 'fight') art.drawAppleLife(ctx, s.apple.life / s.apple.maxLife);
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
     if (game.paused) art.drawPaused(ctx);
   }

@@ -104,7 +104,6 @@ test('game: steady firing survives the fight, earns +100 and banknotes, then obs
   const bot = makeBot(input);
   for (let i = 0; i < 60 * 120 && st.fights < 1 && !over(); i++) {
     st.invuln = 999; bot(st);
-    if (st.apple) st.apple.duration = Math.min(st.apple.duration, 600);
     if (i % 11 === 0) input.press('action'); else input.release('action');
     game.update();
   }

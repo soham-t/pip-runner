@@ -1,8 +1,9 @@
 import {
   APPLE_START_GAP, APPLE_PUSHBACK, APPLE_W, APPLE_H, APPLE_CREEP_BASE, APPLE_CREEP_RAMP, APPLE_CARPET_LIFT,
+  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP,
   PIP_X, PIP_W, GROUND_Y, W,
 } from './constants.js';
-import { randRange, randInt } from './rng.js';
+import { randInt } from './rng.js';
 
 const ENTER_GRAVITY = 0.6;
 const ENTER_LIFT = 260;
@@ -20,35 +21,40 @@ export function creepSpeed(elapsedFrames) {
   return APPLE_CREEP_BASE + APPLE_CREEP_RAMP * (elapsedFrames / 60);
 }
 
-export function createApple(rng) {
+// fightIndex: how many fights came before this one (0 for the first).
+export function createApple(rng, fightIndex = 0) {
+  const life = Math.min(APPLE_LIFE_CAP, randInt(rng, APPLE_LIFE_MIN, APPLE_LIFE_MAX) + APPLE_LIFE_STEP * fightIndex);
   return {
     state: 'enter',
     gap: APPLE_START_GAP,
     lift: ENTER_LIFT,
     vy: 0, // positive = moving down
     elapsed: 0,
-    duration: Math.round(randRange(rng, 20, 35) * 60),
+    life,
+    maxLife: life,
     hits: 0,
   };
 }
 
-export function appleScreenX(a) {
-  return PIP_X + PIP_W + a.gap;
+// a.gap is the distance from Pip's front to Apple, so Apple is placed relative to where Pip stands.
+export function appleScreenX(a, pipX = PIP_X) {
+  return pipX + PIP_W + a.gap;
 }
 
-export function appleBox(a) {
-  return { x: appleScreenX(a), y: GROUND_Y - APPLE_H - a.lift, w: APPLE_W, h: APPLE_H };
+export function appleBox(a, pipX = PIP_X) {
+  return { x: appleScreenX(a, pipX), y: GROUND_Y - APPLE_H - a.lift, w: APPLE_W, h: APPLE_H };
 }
 
 export function appleHit(a) {
   if (a.state !== 'fight') return false;
   a.gap = Math.min(a.gap + APPLE_PUSHBACK, APPLE_START_GAP);
+  a.life = Math.max(0, a.life - 1);
   a.hits++;
   return true;
 }
 
 // Apple rides a magic carpet: he drops in, hovers at a steady height and never hops.
-export function appleUpdate(a) {
+export function appleUpdate(a, pipX = PIP_X) {
   const events = [];
   if (a.state === 'enter') {
     a.vy += ENTER_GRAVITY;
@@ -61,6 +67,11 @@ export function appleUpdate(a) {
     }
     return events; // no creep on the landing frame
   }
+  if (a.state === 'fight' && a.life <= 0) { // life bar empty: off he goes
+    a.state = 'flee';
+    events.push('flee');
+    return events;
+  }
   if (a.state === 'fight') {
     a.elapsed++;
     a.lift = APPLE_CARPET_LIFT + CARPET_BOB * Math.sin(a.elapsed * 0.08);
@@ -68,14 +79,11 @@ export function appleUpdate(a) {
     if (a.gap <= 0) {
       a.gap = 0;
       events.push('reached');
-    } else if (a.elapsed >= a.duration) {
-      a.state = 'flee';
-      events.push('flee');
     }
   } else if (a.state === 'flee') {
     a.gap += FLEE_SPEED;
     a.lift += FLEE_RISE; // the carpet climbs away
-    if (appleScreenX(a) > W + 40) { a.state = 'gone'; events.push('gone'); }
+    if (appleScreenX(a, pipX) > W + 40) { a.state = 'gone'; events.push('gone'); }
   }
   return events;
 }

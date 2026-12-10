@@ -5,6 +5,7 @@ import {
 } from '../js/apple.js';
 import {
   APPLE_START_GAP, APPLE_PUSHBACK, APPLE_CARPET_LIFT, PIP_X, PIP_W, PIP_H, GUN_Y_OFFSET, GROUND_Y, APPLE_H, W,
+  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP,
 } from '../js/constants.js';
 
 function landed(seed = 1) {
@@ -28,7 +29,8 @@ test('apple: drops in, lands, and starts at the start distance', () => {
   const { a, ev } = landed();
   eq(a.state, 'fight'); assert(ev.includes('landed'));
   eq(a.gap, APPLE_START_GAP); eq(a.lift, APPLE_CARPET_LIFT);
-  assert(a.duration >= 20 * 60 && a.duration <= 35 * 60, `duration ${a.duration}`);
+  assert(a.life >= APPLE_LIFE_MIN && a.life <= APPLE_LIFE_MAX, `life ${a.life}`);
+  eq(a.maxLife, a.life, 'starts with a full life bar');
   eq(appleScreenX(a), PIP_X + PIP_W + APPLE_START_GAP);
   assert(appleScreenX(a) + 44 < W, 'fully on screen');
   eq(appleBox(a).y, GROUND_Y - APPLE_H - APPLE_CARPET_LIFT);
@@ -51,6 +53,44 @@ test('apple: steady hits keep Apple away until he flees, then he leaves', () => 
   }
   assert(!seen.has('reached'), 'never reached');
   assert(seen.has('flee') && seen.has('gone'), [...seen].join());
+});
+
+test('apple: first fight needs 30-45 hits; each later fight adds 8, capped at 90', () => {
+  eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP], [30, 45, 8, 90]);
+  const rng = mulberry32(4);
+  for (let i = 0; i < 200; i++) {
+    const third = createApple(rng, 2).life;
+    assert(third >= 30 + 16 && third <= 45 + 16, `third fight life ${third}`);
+    eq(createApple(rng, 20).life, APPLE_LIFE_CAP);
+  }
+});
+
+test('apple: each hit drains one life; an empty bar makes him flee straight away', () => {
+  const { a } = landed();
+  a.life = 2; a.maxLife = 40;
+  appleHit(a); eq(a.life, 1);
+  eq(appleUpdate(a), [], 'still fighting with 1 life left');
+  appleHit(a); eq(a.life, 0);
+  eq(appleUpdate(a), ['flee']);
+  eq(a.state, 'flee');
+  assert(!appleHit(a), 'no more hits once he is fleeing'); eq(a.life, 0);
+});
+
+test('apple: he no longer leaves on a timer while his life lasts', () => {
+  const { a } = landed();
+  let ev = [];
+  for (let f = 0; f < 60 * 60 && !ev.includes('flee'); f++) {
+    a.gap = APPLE_START_GAP; // keep him away without hurting him
+    ev = appleUpdate(a);
+  }
+  eq(a.state, 'fight', 'a whole minute without hits and he is still fighting');
+});
+
+test('apple: his position is measured from wherever Pip stands', () => {
+  const { a } = landed();
+  eq(appleScreenX(a, 300), 300 + PIP_W + a.gap);
+  eq(appleBox(a, 300).x, 300 + PIP_W + a.gap);
+  eq(appleScreenX(a), PIP_X + PIP_W + a.gap, 'defaults to the usual spot');
 });
 
 test('apple: a hit pushes back 40px, capped at the start distance', () => {

@@ -56,11 +56,23 @@ test('art: background, ground with a visible gap, and HUD all draw', () => {
   const groundPx = ctx.getImageData(100, 500, 1, 1).data.join();
   assert(gapPx !== groundPx, 'gap should look different from ground');
   art.drawHud(ctx, { score: 1234, coins: 12, lives: 2, distanceM: 345.6 });
-  art.drawDangerBar(ctx, 0.5);
+  art.drawAppleLife(ctx, 0.5);
   art.drawBanner(ctx, 'APPLE IS BACK!', 30);
   art.drawSpeech(ctx, 200, 200, 'Stop, thief!');
   art.drawHint(ctx, 'Press any key');
   art.drawParticles(ctx, [{ x: 10, y: 10, size: 4, color: '#f00', life: 5, maxLife: 10 }]);
   art.drawPaused(ctx);
   assert(painted(ctx, 0, 0, 960, 540));
+});
+
+test('art: Apple life bar is full at the start and drains from the right', () => {
+  const at = (frac) => {
+    const ctx = canvas();
+    art.drawAppleLife(ctx, frac);
+    return [...ctx.getImageData(610, 47, 1, 1).data]; // near the right end of the bar
+  };
+  const full = at(1);
+  const low = at(0.25);
+  assert(full[1] > 150 && full[3] === 255, `full bar should be bright green at its right end, got ${full}`);
+  assert(low[1] < 100, `a quarter-full bar should be empty at its right end, got ${low}`);
 });
