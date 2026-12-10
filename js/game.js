@@ -342,7 +342,10 @@ export function createGame(ctx, input, { onGameOver }) {
     s.big = big;
     s.growT = GROW_FRAMES;
     const { w, h } = pipSize(s.crouching);
+    const dw = w - s.pip.w;
     setSize(s.pip, w, h);
+    if (s.apple) s.apple.gap -= dw; // Apple stays where he is; his gap is measured from Pip's front
+    if (s.pip.x > C.W / 2 - w) moveTo(C.W / 2 - w); // growing at the walk limit: pull back inside it
   }
 
   // Crouch while ↓ is held and Pip stands on something; stand up otherwise. Runs after the body
@@ -518,7 +521,7 @@ export function createGame(ctx, input, { onGameOver }) {
   function updateSeeds() {
     const p = pipBox();
     for (const sd of s.seeds) {
-      stepSeed(sd, supportsAt(s.world, sd.x, sd.x + sd.w));
+      stepSeed(sd, supportsAt(s.world, sd.x, sd.x + sd.w), s.speed);
       if (sd.x + sd.w - s.scrollX < -20) sd.lost = true;
       if (sd.lost || !aabb(p, { x: sd.x - s.scrollX, y: sd.y, w: sd.w, h: sd.h })) continue;
       sd.lost = true;
@@ -668,7 +671,7 @@ export function createGame(ctx, input, { onGameOver }) {
       if (hit) { hit.dead = true; b.dead = true; sfx.clang(); sparkle(hit.x, hit.y, '#9fd8ff'); }
     }
     if (s.apple && s.apple.state === 'fight') {
-      const ab = appleBox(s.apple, s.pip.x);
+      const ab = appleBox(s.apple, s.pip.x, s.pip.w);
       for (const b of s.bullets) {
         const res = !b.dead && aabb(b, ab) ? appleHit(s.apple, b.dmg ?? 1, b.push ?? 1) : false;
         if (res) {
@@ -695,7 +698,7 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function throwShot(kind) {
-    const ab = appleBox(s.apple, s.pip.x);
+    const ab = appleBox(s.apple, s.pip.x, s.pip.w);
     const at = s.pip.x + s.pip.w / 2;
     if (kind === 'blob') s.shots.push(createBlob(ab, s.apple.cfg.blobSpeed));
     else if (kind === 'bottle2') s.shots.push(createBottle(ab, at), createBottle(ab, at + BOTTLE2_AHEAD));
@@ -794,7 +797,7 @@ export function createGame(ctx, input, { onGameOver }) {
         s.capCd = randInt(s.rng, CAPSULE_EVERY[0], CAPSULE_EVERY[1]);
       }
       if (a.atk && a.state === 'fight') for (const kind of attackStep(a.atk, a.cfg, s.rng)) throwShot(kind);
-      const ev = appleUpdate(a, s.pip.x);
+      const ev = appleUpdate(a, s.pip.x, s.pip.w);
       if (ev.includes('reached')) {
         s.phase = 'poisoned';
         s.t = 0;
@@ -957,7 +960,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (next && next.kind.startsWith('rocket')) art.drawRocketWarn(ctx, ROCKET_Y[next.kind === 'rocketHigh' ? 'high' : 'low'], s.clock);
     for (const c of s.capsules) art.drawCapsule(ctx, c, s.clock);
     if (s.apple) {
-      art.drawApple(ctx, appleBox(s.apple, s.pip.x), {
+      art.drawApple(ctx, appleBox(s.apple, s.pip.x, s.pip.w), {
         facing: s.apple.state === 'flee' ? 'right' : 'left',
         t: s.clock,
         raised: s.apple.state === 'fight',

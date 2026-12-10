@@ -74,6 +74,7 @@ export function createWorld(rng, { leveled = false } = {}) {
     calm: false, // set once the boss is beaten: only flat ground and coins from then on
     nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
     nextDoorX: leveled ? levelStartX(2) + randInt(rng, DOOR_AT_M[0], DOOR_AT_M[1]) * PX_PER_M : Infinity,
+    extrasAt: -Infinity, // where the last power-up or sky door went (a brick row keeps clear of it)
     nextBrickX: leveled ? randInt(rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity,
   };
 }
@@ -125,8 +126,10 @@ function addSegment(world, g) {
   }
   if (world.nextX >= world.nextBrickX) { // about one power brick a level (spec §6.1)
     const n = levelAtX(world.nextX);
-    const placed = n === levelAtX(world.nextBrickX) && addBrickRow(world, g);
-    world.nextBrickX = n < LEVEL_COUNT ? levelStartX(n + 1) + randInt(world.rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity;
+    const here = n === levelAtX(world.nextBrickX);
+    const placed = here && addBrickRow(world, g);
+    const wait = here && !placed && world.nextX - levelStartX(n) < 220 * PX_PER_M && world.nextX - world.extrasAt < segmentGap(g.speed, g.lv.course.react) + 50; // a door or power-up is just behind: try the next stretch
+    if (!wait) world.nextBrickX = n < LEVEL_COUNT ? levelStartX(n + 1) + randInt(world.rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity;
     if (placed) return;
   }
   const f = world.rng(); // leveled worlds roll once more for the world's own features
@@ -185,12 +188,14 @@ export function placeExtras(world, a, b) {
   if (!world.spawnHazards) return;
   const mid = (a + b) / 2;
   if (a >= world.nextItemX && !inGate(mid, 40)) {
+    world.extrasAt = mid;
     world.items.push({ x: mid - 15, y: GROUND_Y - 130, w: 30, h: 30, kind: rollPowerup(world.rng, levelSpec(levelAtX(mid)).course.heartShare), taken: false });
     world.nextItemX = a + nextItemM(world.rng) * PX_PER_M;
   }
   if (a >= world.nextDoorX) {
     const n = levelAtX(world.nextDoorX);
     const m = levelAtX(mid);
+    if (m === n && !inGate(mid, 40)) world.extrasAt = mid;
     if (m === n && !inGate(mid, 40)) world.doors.push({ x: mid - 24, y: PLATFORM_Y - 70, w: 48, h: 64, used: false });
     if (m >= n && (m > n || !inGate(mid, 40))) {
       const next = m === n ? n + 1 : m; // ran past this level's slot (after a bonus stage): schedule the level we are in
@@ -207,11 +212,12 @@ function addCoinRun(world) {
 }
 
 // The power brick row on a calm stretch: the segment before it already left a full segment gap, and
-// another follows it, with no power-up or sky door in it (spec §6.1).
+// another follows it, and no power-up or sky door lies just behind (spec §6.1: the row waits a segment).
 function addBrickRow(world, g) {
   const w = 3 * BRICK_W;
   const gap = segmentGap(g.speed, g.lv.course.react);
   if (w + gap > g.room) return false;
+  if (world.nextX - world.extrasAt < gap + 50) return false; // a power-up or sky door lies just behind
   const x0 = world.nextX;
   world.platforms.push({ x: x0, y: BRICK_Y, w, h: BRICK_H, solid: true, brick: true, glow: { x: x0 + BRICK_W, w: BRICK_W } });
   world.nextX = x0 + w + gap;

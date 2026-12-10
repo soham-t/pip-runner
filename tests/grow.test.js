@@ -10,8 +10,8 @@ import {
   GROUND_Y, PIP_W, PIP_H, BIG_W, BIG_H, BIG_CROUCH_H, BIG_JUMP_V, WALL_H, GRUMBLE_W, GRUMBLE_H, PLATFORM_Y, PLATFORM_H, PX_PER_M, POINTS, H,
 } from '../js/constants.js';
 
-test('grow: one power brick row per level, 100-260 m in, on a calm stretch', () => {
-  for (let seed = 1; seed <= 6; seed++) {
+test('grow: one power brick row per level, 100-300 m in, on a calm stretch', () => {
+  for (let seed = 1; seed <= 40; seed++) {
     const w = createWorld(mulberry32(seed), { leveled: true });
     generateUntil(w, 20 * 500 * PX_PER_M);
     const rows = w.platforms.filter((p) => p.brick);
@@ -20,12 +20,16 @@ test('grow: one power brick row per level, 100-260 m in, on a calm stretch', () 
       const n = levelAtX(q.x);
       per[n]++;
       const m = (q.x - levelStartX(n)) / PX_PER_M;
-      assert(m >= 100 && m <= 260, `seed ${seed}: brick ${m.toFixed(0)} m into level ${n}`);
+      assert(m >= 100 && m <= 300, // 200 m + a long segment (steps, pool) that overshoots the mark, + a possible one-stretch wait
+         `seed ${seed}: brick ${m.toFixed(0)} m into level ${n}`);
       eq([q.y + q.h, q.w, q.solid, q.glow.x, q.glow.w], [BRICK_Y + BRICK_H, 3 * BRICK_W, true, q.x + BRICK_W, BRICK_W]);
       const L = levelSpec(n);
       const room = segmentGap(L.speed, L.course.react);
       for (const o of [...w.obstacles, ...w.gaps]) {
         assert(o.x + o.w <= q.x - room + 1e-6 || o.x >= q.x + q.w + room - 1e-6, `seed ${seed} level ${n}: hazard near the brick`);
+      }
+      for (const e of [...w.doors, ...w.items]) {
+        assert(e.x + e.w <= q.x - room + 1e-6 || e.x >= q.x + q.w, `seed ${seed} level ${n}: a door or power-up in the stretch into the brick`);
       }
     }
     assert(per.slice(1).every((c) => c <= 1), `seed ${seed}: two bricks in a level`);
@@ -85,6 +89,47 @@ test('grow: bonking the glowing brick cracks it and frees one seed; a second bon
   eq(q.glow, null, 'cracked');
   eq(st.seeds.length, 1);
   eq(st.lives, 3, 'bonks cost nothing');
+});
+
+test('grow: end to end, a bonked seed can be walked into and makes Pip big (level 1 and level 12)', () => {
+  for (const lvl of [1, 12]) {
+    const { r, st } = setUp();
+    r.game.debug.jumpTo(lvl, 100);
+    clearCourse(st);
+    st.nextFightAt = Infinity; st.lives = 3; st.invuln = 0;
+    const q = brickOver(st, -BRICK_W - 6 + st.speed * 12);
+    r.input.press('jump');
+    for (let i = 0; i < 60 && q.glow; i++) r.game.update();
+    eq(q.glow, null, `level ${lvl}: cracked`);
+    r.input.release('jump');
+    r.input.press('right');
+    let n = 0;
+    for (; n < 600 && !st.big; n++) {
+      if (st.pip.onGround && n % 40 === 0) r.input.press('jump'); else r.input.release('jump');
+      r.game.update();
+    }
+    assert(st.big, `level ${lvl}: Pip never grew`);
+    assert(n < 400, `level ${lvl}: took ${n} frames`);
+  }
+});
+
+test('grow: a hit while big and invulnerable costs nothing: no size, life or gun tier', () => {
+  const { r, st } = setUp();
+  st.invuln = 120; // e.g. just after a hit
+  grow(st); live(r, 2);
+  eq(st.big, true);
+  st.world.obstacles.push({ type: 'spikes', x: st.scrollX + st.pip.x + 20, y: GROUND_Y - 30, w: 60, h: 30, alive: true, hitPip: false, punchable: false });
+  live(r, 2);
+  eq([st.big, st.lives], [true, 3]);
+  const r2 = headless(1);
+  const a = fightAt(r2, 6);
+  const s2 = r2.st;
+  s2.lives = 3; s2.invuln = 0; a.atk.cd = 1e9;
+  grow(s2); live(r2, 2);
+  s2.gun = 2; s2.invuln = 120;
+  s2.shots.push({ kind: 'blob', x: s2.pip.x + 10, y: GROUND_Y - 24, w: 18, h: 14, vx: 0 });
+  live(r2, 1);
+  eq([s2.big, s2.lives, s2.gun], [true, 3, 2]);
 });
 
 test('grow: touching the seed makes Pip big (49 x 76, feet planted); crouched big Pip is 40 tall', () => {

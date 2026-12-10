@@ -16,8 +16,9 @@ export function createSeed(cx, brickTop) {
 }
 
 // One frame: slides forward and falls onto whatever surface is under it (supports: their tops).
-export function stepSeed(seed, supports) {
-  seed.x += SEED_VX;
+// speed is the course's scroll speed: SEED_VX is its drift relative to the screen, so it creeps ahead of Pip.
+export function stepSeed(seed, supports, speed = 0) {
+  seed.x += speed + SEED_VX;
   stepBody(seed, false, supports);
   if (seed.y > H) seed.lost = true;
 }

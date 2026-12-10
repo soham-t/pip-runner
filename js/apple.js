@@ -37,12 +37,12 @@ export function createApple(rng, cfg = {}) {
 }
 
 // a.gap is the distance from Pip's front to Apple, so Apple is placed relative to where Pip stands.
-export function appleScreenX(a, pipX = PIP_X) {
-  return pipX + PIP_W + a.gap;
+export function appleScreenX(a, pipX = PIP_X, pipW = PIP_W) {
+  return pipX + pipW + a.gap;
 }
 
-export function appleBox(a, pipX = PIP_X) {
-  return { x: appleScreenX(a, pipX), y: GROUND_Y - APPLE_H - a.lift, w: APPLE_W, h: APPLE_H };
+export function appleBox(a, pipX = PIP_X, pipW = PIP_W) {
+  return { x: appleScreenX(a, pipX, pipW), y: GROUND_Y - APPLE_H - a.lift, w: APPLE_W, h: APPLE_H };
 }
 
 // dmg: plates or life taken (2 for power shots). power: pushback multiplier (1.5 for power shots).
@@ -60,7 +60,7 @@ export function appleHit(a, dmg = 1, power = 1) {
 }
 
 // Apple rides a magic carpet: he drops in, hovers at a steady height and never hops.
-export function appleUpdate(a, pipX = PIP_X) {
+export function appleUpdate(a, pipX = PIP_X, pipW = PIP_W) {
   const events = [];
   if (a.state === 'enter') {
     a.vy += ENTER_GRAVITY;
@@ -89,7 +89,7 @@ export function appleUpdate(a, pipX = PIP_X) {
   } else if (a.state === 'flee') {
     a.gap += FLEE_SPEED;
     a.lift += FLEE_RISE; // the carpet climbs away
-    if (appleScreenX(a, pipX) > W + 40) { a.state = 'gone'; events.push('gone'); }
+    if (appleScreenX(a, pipX, pipW) > W + 40) { a.state = 'gone'; events.push('gone'); }
   }
   if (a.state === 'breather') { // backs off to the start distance, then comes again
     a.gap = Math.min(APPLE_START_GAP, a.gap + 8);
