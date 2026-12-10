@@ -7,6 +7,7 @@ import { mulberry32 } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
 import { levelAt, levelSpec, LEVEL_M } from './levels.js';
+import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
 import { introBeat, introEvents, INTRO_FRAMES, CASE_X } from './intro.js';
 
 export { INTRO_FRAMES };
@@ -402,13 +403,17 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function draw() {
     if (!s) {
-      art.drawBackground(ctx, 0);
-      art.drawGround(ctx, 0, []);
+      drawBackdrop(ctx, 0, 0, 0);
+      drawTerrain(ctx, { gaps: [], steps: [], platforms: [] }, 0, 0, 0);
       return;
     }
     const sx = s.scrollX;
-    art.drawBackground(ctx, sx);
-    art.drawGround(ctx, sx, s.world.gaps);
+    const fade = s.themeFrom === null ? 1 : Math.min(1, s.themeT / THEME_FADE);
+    drawScene(ctx, s.themeFrom, s.theme, fade, sx, s.clock);
+    if (fade < 1) {
+      drawTerrain(ctx, s.world, sx, s.themeFrom, s.clock);
+      ctx.save(); ctx.globalAlpha = fade; drawTerrain(ctx, s.world, sx, s.theme, s.clock); ctx.restore();
+    } else drawTerrain(ctx, s.world, sx, s.theme, s.clock);
     if (s.phase === 'intro') { drawIntro(); return; }
     const onScreen = (x, w) => x + w > -40 && x < C.W + 40;
     for (const p of s.world.platforms) {

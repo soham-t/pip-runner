@@ -3,6 +3,7 @@ import { mulberry32 } from '../js/rng.js';
 import {
   LEVEL_M, LEVEL_COUNT, GATE_PX, WORLDS, levelAt, levelAtX, levelStartX, levelSpec,
 } from '../js/levels.js';
+import { THEMES } from '../js/themes.js';
 import { createWorld, generateUntil, maxGapWidth, nextGateX, widthSpeedAt } from '../js/world.js';
 
 test('levels: 20 levels of 1 km, speed rising 4.0 → 9.7, spacing 1.6 → 1.0', () => {
@@ -71,4 +72,9 @@ test('levels: pits stay clearable while Pip speeds up after a level mark', () =>
       assert(g.w <= maxGapWidth(widthSpeedAt(g.x)) + 1e-6, `seed ${seed}: pit of ${g.w} at ${g.x}`);
     }
   }
+});
+
+test('themes: one backdrop per world, in the same order', () => {
+  eq(THEMES.map((t) => t.id), WORLDS.map((w) => w.id));
+  for (const t of THEMES) assert(typeof t.back === 'function' && t.ground.top && t.ground.body && t.ground.line, t.id);
 });
