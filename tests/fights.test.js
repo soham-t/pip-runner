@@ -4,7 +4,7 @@ import { levelSpec, fightAtM } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
 import { GROUND_Y } from '../js/constants.js';
 import { createAttacks, attackStep, BLOB_SPEED } from '../js/fight.js';
-import { createApple, appleUpdate } from '../js/apple.js';
+import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
 
 test('fights: Apple comes better prepared level by level', () => {
@@ -199,4 +199,19 @@ test('fights: jumping over a blob also avoids it', () => {
     r.input.release('jump');
   }
   eq(st.lives, 3);
+});
+
+test('fights: armoured Apples at levels 9, 11, 13, 15 and from 17; breaking the armour is worth +50', () => {
+  for (const n of [9, 10, 17]) {
+    const { a } = duelAt(n);
+    eq(a.armour, levelSpec(n).apple.armour, `level ${n}`);
+  }
+  const { r, a, st } = duelAt(9);
+  a.armour = 1;
+  const points = st.points;
+  const ab = appleBox(a, st.pip.x);
+  st.bullets.push({ x: ab.x - 6, y: ab.y + 40, w: 12, h: 5 });
+  step(r);
+  eq(a.armour, 0);
+  eq(st.points, points + 50);
 });

@@ -269,3 +269,24 @@ test('game: the shield bubble is drawn while C is held in a level-5 fight (and n
   const down = sample();
   assert(up !== down, 'the bubble is painted in front of Pip while the shield is up');
 });
+
+test('game: an armoured Apple is drawn in steel, and the life bar shows the armour (level 9 fight)', () => {
+  const { game } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  game.debug.jumpTo(9, 300);
+  st.nextFightAt = 8 * 1000 + 300.5;
+  for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
+  assert(st.apple && st.apple.state === 'fight', 'level 9 fight started');
+  assert(st.apple.armour > 0, 'this Apple is armoured');
+  clearAhead(st); st.world.steps = []; st.apple.atk.cd = 99999;
+  const ctx = game.debug.ctx;
+  const sample = () => { game.render(); return Array.from(ctx.getImageData(330, 40, 300, 14).data).join(','); };
+  const bar = sample();
+  const ab = appleBox(st.apple, st.pip.x);
+  const body = () => { game.render(); return Array.from(ctx.getImageData(ab.x + 8, ab.y + 4, 24, 12).data).join(','); };
+  const helmet = body();
+  st.apple.armour = 0;
+  assert(sample() !== bar, 'the steel armour bar disappears once the armour is gone');
+  assert(body() !== helmet, 'the helmet is painted while armoured');
+});

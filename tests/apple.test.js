@@ -161,3 +161,19 @@ test('apple: firing only half the time lets him reach Pip', () => {
   const half = duel(30, 22);
   assert(half.reached, 'half-rate fire loses');
 });
+
+test('apple: armour takes the hits first and halves the pushback', () => {
+  const { a } = landed(3);
+  a.armour = 3; a.maxArmour = 3; a.gap = 100;
+  const life = a.life;
+  eq(appleHit(a), 'armour');
+  eq([a.armour, a.life, a.gap], [2, life, 100 + APPLE_PUSHBACK / 2]);
+  eq(appleHit(a, 2), 'armourBroken', 'a 2-damage shot takes 2 plates');
+  eq(a.armour, 0);
+  a.gap = 100;
+  eq(appleHit(a), 'hit');
+  eq([a.life, a.gap], [life - 1, 100 + APPLE_PUSHBACK]);
+  a.gap = 100;
+  appleHit(a, 2, 1.5);
+  eq([a.life, a.gap], [life - 3, 100 + APPLE_PUSHBACK * 1.5]);
+});

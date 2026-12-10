@@ -145,7 +145,7 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainb
   }
 }
 
-export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false, glow = false } = {}) {
+export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false, slap = false, glow = false, armour = 0 } = {}) {
   if (glow) { ctx.save(); ctx.globalAlpha = 0.45; ctx.fillStyle = '#ff2a2a'; rr(ctx, box.x - 10, box.y - 8, box.w + 20, box.h + 12, 16); ctx.fill(); ctx.restore(); }
   const flip = facing === 'right';
   const img = sprite('apple', APPLE_ROWS, APPLE_PAL);
@@ -154,6 +154,11 @@ export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, br
   const x = box.x - 2;
   const y = box.y - bob;
   blit(ctx, img, x, y, flip);
+  if (armour > 0) { // helmet always while armoured; the chest plate goes first
+    ctx.fillStyle = '#9aa3b0'; ctx.fillRect(x + 6, y + 2, img.width - 12, 14);
+    ctx.fillStyle = '#d5dbe3'; ctx.fillRect(x + 8, y + 4, img.width - 16, 3);
+    if (armour > 0.5) { ctx.fillStyle = '#8a93a0'; ctx.fillRect(x + 8, y + 36, img.width - 16, 22); ctx.fillStyle = '#c5ccd6'; ctx.fillRect(x + 10, y + 38, 4, 4); ctx.fillRect(x + img.width - 14, y + 38, 4, 4); }
+  }
   const front = flip ? x + img.width + 2 : x - 12;
   const back = flip ? x - 20 : x + img.width - 6;
   if (slap === 'windup') drawRaisedHand(ctx, flip ? x + 6 : x + img.width - 6, y + 26);
@@ -590,8 +595,9 @@ export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo 
   for (let i = 0; i < lives; i++) heart(ctx, W - 44 - i * 34, 52);
 }
 
-// Apple's life during a fight: starts full and drains from the right with every hit.
-export function drawAppleLife(ctx, frac) {
+// Apple's life during a fight: starts full and drains from the right with every hit. Armour is a
+// steel bar laid over it that shrinks first; `power` (0..1) shows the power-shot timer.
+export function drawAppleLife(ctx, frac, { armour = null, power = 0 } = {}) {
   const w = 300;
   const x = (W - w) / 2;
   const y = 18;
@@ -602,8 +608,14 @@ export function drawAppleLife(ctx, frac) {
     ctx.fillStyle = f > 0.5 ? '#2ecc40' : f > 0.25 ? '#ffd23f' : '#ff3b3b';
     rr(ctx, x, y + 22, Math.max(10, w * f), 14, 7); ctx.fill();
   }
+  if (armour !== null && armour > 0) {
+    ctx.fillStyle = '#a7afbb'; rr(ctx, x, y + 22, Math.max(10, w * Math.min(1, armour)), 14, 7); ctx.fill();
+    ctx.fillStyle = '#6b7380';
+    for (let rx = x + 12; rx < x + w * Math.min(1, armour) - 6; rx += 24) ctx.fillRect(rx, y + 27, 3, 3);
+  }
   ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; rr(ctx, x, y + 22, w, 14, 7); ctx.stroke();
   label(ctx, 'APPLE', x + w + 10, y + 19, 'left', 16, '#ff8a8a');
+  if (power > 0) label(ctx, `\u26A1 ${Math.ceil(power * 6)}s`, x - 10, y + 19, 'right', 16, '#ffb347');
 }
 
 export function drawBanner(ctx, text, t) {

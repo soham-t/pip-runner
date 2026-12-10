@@ -58,4 +58,4 @@ export const PLATFORM_H = 16;
 export const COIN_R = 10;
 export const REACT_FRAMES = 40;
 
-export const POINTS = { coin: 10, punch: 25, banknote: 5, fight: 100 };
+export const POINTS = { coin: 10, punch: 25, banknote: 5, fight: 100, armour: 50, boss: 5000 };

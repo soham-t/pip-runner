@@ -27,6 +27,7 @@ test('art: every sprite paints pixels where it is drawn', () => {
     ['apple', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, raised: true })],
     ['apple fleeing', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'right', t: 3 })],
     ['poison blob', (c) => art.drawBlob(c, { x: 100, y: 100, w: 18, h: 14 }, 0)],
+    ['armoured apple', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, armour: 1 })],
     ['shield bubble', (c) => art.drawShield(c, { x: 100, y: 100, w: 66, h: 76 }, 0)],
     ['apple aiming', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, carpet: true, glow: true })],
     ['apple on carpet', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 5, raised: true, carpet: true })],
@@ -91,4 +92,13 @@ test('art: Apple life bar is full at the start and drains from the right', () =>
   const low = at(0.25);
   assert(full[1] > 150 && full[3] === 255, `full bar should be bright green at its right end, got ${full}`);
   assert(low[1] < 100, `a quarter-full bar should be empty at its right end, got ${low}`);
+});
+
+test('art: the armour bar covers the life bar in steel and shrinks as plates come off', () => {
+  const full = canvas(); art.drawAppleLife(full, 1, { armour: 1 });
+  const half = canvas(); art.drawAppleLife(half, 1, { armour: 0.5 });
+  // the bar spans x 330..630; sample inside it (the brief's x=700 is off the bar)
+  const steel = (ctx, x) => { const d = ctx.getImageData(x, 47, 1, 1).data; return d[3] > 200 && Math.abs(d[0] - d[1]) < 25 && Math.abs(d[1] - d[2]) < 25 && d[0] > 100; };
+  assert(steel(full, 600), 'steel all the way at full armour');
+  assert(!steel(half, 600) && steel(half, 400), 'half armour: steel only on the left');
 });

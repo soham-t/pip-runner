@@ -50,6 +50,7 @@ export const sfx = {
   splash: () => { noise(0.3, 0.14); tone(400, 0.2, 'sine', 0.04, 120); },
   sizzle: () => { noise(0.45, 0.1); tone(900, 0.3, 'sawtooth', 0.02, 300); },
   appleShot: () => tone(260, 0.12, 'sawtooth', 0.05, 520),
+  crack: () => { noise(0.3, 0.2); tone(300, 0.25, 'square', 0.05, 90); },
   clang: () => { tone(1400, 0.08, 'square', 0.05, 900); noise(0.05, 0.08); },
   hurt: () => tone(220, 0.3, 'sawtooth', 0.07, 80),
   shot: () => tone(880, 0.07, 'square', 0.03, 440),

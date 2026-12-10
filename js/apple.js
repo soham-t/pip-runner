@@ -27,6 +27,8 @@ export function createApple(rng, cfg = {}) {
     life,
     maxLife: life,
     hits: 0,
+    armour: cfg.armour ?? 0,
+    maxArmour: cfg.armour ?? 0,
     creep: cfg.creep ?? APPLE_CREEP_BASE,
     cfg,
     atk: null, // attack timer, set by the game when this Apple fires back (Task 8)
@@ -42,12 +44,18 @@ export function appleBox(a, pipX = PIP_X) {
   return { x: appleScreenX(a, pipX), y: GROUND_Y - APPLE_H - a.lift, w: APPLE_W, h: APPLE_H };
 }
 
-export function appleHit(a) {
+// dmg: plates or life taken (2 for power shots). power: pushback multiplier (1.5 for power shots).
+export function appleHit(a, dmg = 1, power = 1) {
   if (a.state !== 'fight') return false;
-  a.gap = Math.min(a.gap + APPLE_PUSHBACK, APPLE_START_GAP);
-  a.life = Math.max(0, a.life - 1);
+  const armoured = a.armour > 0;
+  a.gap = Math.min(a.gap + APPLE_PUSHBACK * power * (armoured ? 0.5 : 1), APPLE_START_GAP);
   a.hits++;
-  return true;
+  if (armoured) {
+    a.armour = Math.max(0, a.armour - dmg);
+    return a.armour === 0 ? 'armourBroken' : 'armour';
+  }
+  a.life = Math.max(0, a.life - dmg);
+  return 'hit';
 }
 
 // Apple rides a magic carpet: he drops in, hovers at a steady height and never hops.

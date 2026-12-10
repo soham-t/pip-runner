@@ -465,8 +465,10 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.apple && s.apple.state === 'fight') {
       const ab = appleBox(s.apple, s.pip.x);
       for (const b of s.bullets) {
-        if (!b.dead && aabb(b, ab) && appleHit(s.apple)) {
+        const res = !b.dead && aabb(b, ab) ? appleHit(s.apple) : false;
+        if (res) {
           b.dead = true;
+          if (res !== 'hit') plates(ab, res === 'armourBroken');
           s.notes.push({ x: s.scrollX + ab.x + ab.w / 2, y: ab.y + 40, vx: -1.5, vy: -6, landed: false, lost: false, taken: false });
           sfx.hit();
           sparkle(ab.x, b.y, '#ffd23f');
@@ -474,6 +476,17 @@ export function createGame(ctx, input, { onGameOver }) {
       }
     }
     s.bullets = s.bullets.filter((b) => !b.dead && b.x < C.W);
+  }
+
+  // Steel plates fly off an armoured Apple; the last one breaks the armour for +50.
+  function plates(ab, broken) {
+    for (let i = 0; i < (broken ? 16 : 3); i++) {
+      s.particles.push({ x: ab.x + 10, y: ab.y + 20 + Math.random() * 30, vx: 1 + Math.random() * 4, vy: -3 - Math.random() * 4, life: 40, maxLife: 40, size: 7, color: '#b8c0cc' });
+    }
+    if (!broken) return;
+    s.points += C.POINTS.armour;
+    s.banner = { text: 'Armour broken!  +50', until: s.clock + 90 };
+    sfx.crack();
   }
 
   function throwShot(kind) {
@@ -654,6 +667,7 @@ export function createGame(ctx, input, { onGameOver }) {
         raised: s.apple.state === 'fight',
         carpet: true,
         glow: !!(s.apple.atk && s.apple.atk.aiming),
+        armour: s.apple.maxArmour ? s.apple.armour / s.apple.maxArmour : 0,
       });
     }
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0 });
@@ -664,7 +678,10 @@ export function createGame(ctx, input, { onGameOver }) {
       combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
     });
     if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
-    if (isFighting() && s.apple.state === 'fight') art.drawAppleLife(ctx, s.apple.life / s.apple.maxLife);
+    if (isFighting() && s.apple.state === 'fight') {
+      const a = s.apple;
+      art.drawAppleLife(ctx, a.life / a.maxLife, { armour: a.maxArmour ? a.armour / a.maxArmour : null });
+    }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
     if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);
     if (game.paused) art.drawPaused(ctx);
