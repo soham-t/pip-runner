@@ -1,6 +1,6 @@
 import * as C from './constants.js';
 import { createBody, startJump, stepBody, aabb, punchBox, stomps } from './physics.js';
-import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange } from './world.js';
+import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
 import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, POWER_FRAMES, BOOST_EVERY } from './fight.js';
@@ -389,16 +389,19 @@ export function createGame(ctx, input, { onGameOver }) {
     if (tickBonus(b, s.speed) || p.y > C.H) endBonus();
   }
 
-  // Back to the level at the matching distance, dropping onto a freshly cleared, flat stretch.
+  // Back to the level at the matching distance: Pip drops from the top of the screen onto the
+  // level's landing set (spec §5.2), with clear ground after it.
   function endBonus() {
     s.bonus = null;
     const w = s.world;
     clearRange(w, s.scrollX - 200, s.scrollX + C.W + 200);
-    w.nextX = Math.max(w.nextX, s.scrollX + C.W + 200);
     moveTo(C.PIP_X);
-    s.pip.y = C.GROUND_Y - s.pip.h - 80;
+    s.pip.y = -s.pip.h;
     s.pip.vy = 0;
     s.pip.onGround = false;
+    const end = layLanding(w, s.scrollX + C.PIP_X, s.level, s.speed);
+    clearRange(w, end, end + LANDING_CLEAR);
+    w.nextX = Math.max(w.nextX, s.scrollX + C.W + 200, end + LANDING_CLEAR);
   }
 
   // Step faces are solid: running into one shoves Pip back along the screen. Shoved off the left

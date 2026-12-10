@@ -1,5 +1,5 @@
 import { test, assert, eq } from './harness.js';
-import { aabb, createBody, startJump, stepBody, punchBox, jumpProfile } from '../js/physics.js';
+import { aabb, createBody, startJump, stepBody, punchBox, jumpProfile, fallFrames } from '../js/physics.js';
 import { mulberry32, randInt } from '../js/rng.js';
 import { GROUND_Y, PIP_H, WALL_H, GRUMBLE_H, PLATFORM_Y, PUNCH_REACH } from '../js/constants.js';
 
@@ -70,4 +70,8 @@ test('physics: a surface that rises into falling feet by up to 1 px still catche
   b.vy = 2; b.onGround = false;
   stepBody(b, false, [400]);
   assert(b.onGround && b.y + b.h === 400, 'landed on top');
+});
+
+test('physics: a drop from rest takes 33 frames to fall 300 px and 45 to fall 460', () => {
+  eq([fallFrames(0), fallFrames(300), fallFrames(460)], [0, 33, 45]);
 });

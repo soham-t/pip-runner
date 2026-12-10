@@ -77,3 +77,12 @@ export function stomps(prevFeet, pip, o) {
   const cx = pip.x + pip.w / 2;
   return pip.vy > 0 && prevFeet <= o.y + STOMP_SLOP && feet >= o.y && cx >= o.x && cx <= o.x + o.w;
 }
+
+// Frames a body dropped from rest takes to fall `drop` px, with the game's gravity and MAX_FALL.
+export function fallFrames(drop) {
+  const b = createBody(0, 0, 10, 10);
+  b.onGround = false;
+  let f = 0;
+  while (b.y < drop) { stepBody(b, false, []); f++; }
+  return f;
+}

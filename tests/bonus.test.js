@@ -1,8 +1,8 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
-import { W, H, GROUND_Y, PX_PER_M, PIP_X } from '../js/constants.js';
+import { W, H, GROUND_Y, PX_PER_M, PIP_X, GRUMBLE_W, PIP_W } from '../js/constants.js';
 import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports } from '../js/bonus.js';
-import { createWorld, generateUntil, maxGapWidth, clearRange } from '../js/world.js';
+import { createWorld, generateUntil, maxGapWidth, clearRange, layLanding, chainReact, CHAIN_PIT, FULL_JUMP } from '../js/world.js';
 import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
 import { headless, step } from './headless.js';
 
@@ -169,4 +169,82 @@ test('bonus: a level mark and a due fight crossed during a bonus wait; Pip retur
   step(r, 60);
   assert(st.pip.onGround && st.pip.y + st.pip.h === GROUND_Y, 'landed on flat ground');
   eq(st.lives, lives);
+});
+
+const landingOf = (w) => ({
+  grumbles: w.obstacles.filter((o) => o.landing && o.type === 'grumble').sort((a, b) => a.x - b.x),
+  trailer: [...w.obstacles.filter((o) => o.landing && o.type !== 'grumble'), ...w.gaps.filter((g) => g.landing)],
+});
+
+test('bonus: the drop back starts with Pip\'s feet at the top of the screen', () => {
+  const r = headless();
+  enterDoor(r);
+  r.st.pip.y = H + 1; // fall off a cloud: the bonus ends
+  step(r);
+  eq(r.st.bonus, null);
+  eq([r.st.pip.y + r.st.pip.h, r.st.pip.vy, r.st.pip.onGround], [0, 0, false]);
+});
+
+test('bonus: landing sets by level: flat, then 1, 2 and 3 Grumbles, then a pit or spikes', () => {
+  const want = (n) => (n <= 3 ? 0 : n <= 7 ? 1 : n <= 12 ? 2 : 3);
+  for (let n = 2; n <= 20; n++) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const w = createWorld(mulberry32(seed), { leveled: true });
+      const speed = levelSpec(n).speed;
+      const left0 = 100000;
+      const end = layLanding(w, left0, n, speed);
+      const { grumbles, trailer } = landingOf(w);
+      const tag = `level ${n} seed ${seed}`;
+      eq(grumbles.length, want(n), tag);
+      for (let i = 1; i < grumbles.length; i++) {
+        const gap = grumbles[i].x - (grumbles[i - 1].x + GRUMBLE_W);
+        assert(gap === 0 || gap >= PIP_W + 24, `${tag}: ${gap.toFixed(1)} px between Grumbles`);
+      }
+      eq(trailer.length, n >= 13 ? 1 : 0, `${tag}: trailer`);
+      if (n >= 13) {
+        const t = trailer[0];
+        const last = grumbles[2];
+        assert(t.x >= last.x + GRUMBLE_W + speed * chainReact(levelSpec(n).course.react) - 1e-6, `${tag}: trailer too close`);
+        if (!t.type) assert(t.w <= CHAIN_PIT * maxGapWidth(speed) + 1e-6, `${tag}: trailer pit too wide`);
+        eq(end, t.x + t.w, `${tag}: the set ends with the trailer`);
+      }
+      assert(end > left0, `${tag}: the set ends ahead of the drop`);
+    }
+  }
+});
+
+test('bonus: an unsteered drop gets through every landing set without losing a life (real game)', () => {
+  for (let n = 2; n <= 20; n++) {
+    for (const seed of [1, 2, 3]) {
+      const tag = `level ${n} seed ${seed}`;
+      const r = headless(seed);
+      r.game.debug.jumpTo(n, 120);
+      const st = r.st;
+      st.nextFightAt = Infinity;
+      st.world.doors.push({ x: st.scrollX + st.pip.x, y: st.pip.y, w: 48, h: 64, used: false });
+      step(r);
+      assert(st.bonus, `${tag}: bonus started`);
+      st.pip.y = H + 1; // drop off the first cloud: the bonus ends and the drop begins
+      step(r);
+      const w = st.world;
+      const { grumbles, trailer } = landingOf(w);
+      w.obstacles = w.obstacles.filter((o) => o.landing); // nothing else to trip over
+      w.gaps = w.gaps.filter((g) => g.landing);
+      w.steps = []; w.platforms = []; w.nextX = 1e12;
+      st.lives = 3; st.invuln = 0;
+      const punched = st.punched;
+      let jumped = false;
+      let hold = 0;
+      for (let i = 0; i < 240; i++) {
+        const t = trailer[0];
+        const centre = st.scrollX + st.pip.x + st.pip.w / 2;
+        const takeoff = t ? t.x + t.w / 2 - (st.speed * FULL_JUMP.airFrames) / 2 : Infinity;
+        if (t && !jumped && st.pip.onGround && centre + st.speed >= takeoff) { r.input.press('jump'); jumped = true; hold = 14; }
+        r.game.update();
+        if (hold > 0 && --hold === 0) r.input.release('jump');
+      }
+      eq(st.lives, 3, `${tag}: lost a life on the landing`);
+      if (grumbles.length) assert(st.punched > punched, `${tag}: no stomp`);
+    }
+  }
 });

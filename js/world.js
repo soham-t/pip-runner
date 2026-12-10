@@ -1,8 +1,8 @@
 import {
   GROUND_Y, PLATFORM_Y, PLATFORM_H, COIN_R, PIP_W, PIP_H, WALL_W, WALL_H, GRUMBLE_W, GRUMBLE_H,
-  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M, PUNCH_ACTIVE_MS, FRAME_MS,
+  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M, PUNCH_ACTIVE_MS, FRAME_MS, H, STOMP_BOUNCE,
 } from './constants.js';
-import { jumpProfile } from './physics.js';
+import { jumpProfile, createBody, stepBody, aabb, stomps, fallFrames } from './physics.js';
 import { randRange, randInt } from './rng.js';
 import { stepBlocks, poolLayout, FLOAT_TOP, BOBBING } from './terrain.js';
 import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX, DOOR_AT_M } from './levels.js';
@@ -321,4 +321,87 @@ export function supportsAt(world, left, right) {
   for (const q of world.steps) if (right > q.x && left < q.x + q.w) tops.push(GROUND_Y - q.h);
   for (const p of world.platforms) if (right > p.x && left < p.x + p.w) tops.push(p.y);
   return tops;
+}
+
+// ---------- the drop back from a sky stage (spec §5.2) ----------
+export const LANDING_CLEAR = 400; // clear ground after a landing set
+const shrink4 = (b) => ({ x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 });
+
+// Plays an unsteered drop (feet at y = 0, vy = 0) with the game's body physics, contact boxes and
+// stomp rule. left0: Pip's left edge (world x) as the drop starts. Returns { ok, landX }: ok is false
+// if he touches a hazard or falls; landX is his centre's world x when he first stands on the ground.
+export function simulateDrop(obstacles, gaps, left0, speed) {
+  const body = createBody(0, -PIP_H, PIP_W, PIP_H);
+  body.onGround = false;
+  const alive = obstacles.map(() => true);
+  let left = left0;
+  for (let f = 0; f < 300; f++) {
+    left += speed;
+    const prevFeet = body.y + body.h;
+    const mid = left + PIP_W / 2;
+    const overGap = gaps.some((g) => mid >= g.x && mid <= g.x + g.w);
+    stepBody(body, false, overGap ? [] : [GROUND_Y]);
+    if (body.y > H) return { ok: false, landX: mid };
+    const box = { x: left, y: body.y, w: PIP_W, h: PIP_H, vy: body.vy };
+    for (let i = 0; i < obstacles.length; i++) {
+      if (!alive[i]) continue;
+      const o = obstacles[i];
+      if (o.type === 'grumble' && stomps(prevFeet, box, o)) {
+        alive[i] = false;
+        body.y = o.y - body.h;
+        body.vy = STOMP_BOUNCE;
+        body.onGround = false;
+        continue;
+      }
+      if (aabb(shrink4(box), shrink4(o))) return { ok: false, landX: mid };
+    }
+    if (body.onGround) return { ok: true, landX: mid };
+  }
+  return { ok: false, landX: left };
+}
+
+// One candidate landing set, or null if an unsteered drop would not get through it at this speed
+// and at speed + 0.3 (a level-up easing in mid-fall; plan ruling R5). easiest: touching Grumbles only.
+function landingSet(rng, left0, count, speed, cr, easiest) {
+  const cx = left0 + speed * fallFrames(GROUND_Y - GRUMBLE_H) + PIP_W / 2; // Pip's centre as his feet reach a Grumble's top
+  const obstacles = [];
+  let x = cx - GRUMBLE_W / 2;
+  for (let i = 0; i < count; i++) {
+    if (i > 0) x += GRUMBLE_W + (easiest || rng() < 0.5 ? 0 : PIP_W + 24 + rng() * 40);
+    obstacles.push({ ...makeObstacle('grumble', x, { lv: null }), landing: true });
+  }
+  const runs = [speed, speed + 0.3].map((s) => simulateDrop(obstacles, [], left0, s));
+  if (!runs.every((run) => run.ok)) return null;
+  const landX = Math.max(...runs.map((run) => run.landX));
+  const last = obstacles[obstacles.length - 1];
+  const gaps = [];
+  let end = Math.max(landX, last ? last.x + last.w : 0);
+  if (count === 3) { // then a pit or spikes, with landing-plus-reaction room before it (plan ruling R4)
+    const pit = rng() < 0.5;
+    const w = pit ? Math.max(60, CHAIN_PIT * maxGapWidth(speed) * randRange(rng, 0.5, 1)) : SPIKE_W;
+    const free = Math.max(landX, last.x + last.w + PIP_W / 2);
+    const hx = free + speed * cr - jumpTakeoff(0, w, speed);
+    if (pit) gaps.push({ x: hx, w, kind: 'pit', landing: true });
+    else obstacles.push({ ...makeObstacle('spikes', hx, { lv: null }), landing: true });
+    end = hx + w;
+  }
+  return { obstacles, gaps, end };
+}
+
+// Lays the stretch an unsteered drop from a sky stage meets (spec §5.2): flat to level 3, then one,
+// two or three Grumbles, then (level 13+) a pit or spikes. left0: Pip's left edge (world x) as the
+// drop starts. A set that fails the drop check is re-rolled; the last try is touching Grumbles,
+// which an unsteered drop always clears (stomp the first, bounce over the rest).
+// Returns the world x where the set ends.
+export function layLanding(world, left0, level, speed) {
+  const count = level <= 3 ? 0 : level <= 7 ? 1 : level <= 12 ? 2 : 3;
+  const cr = chainReact(levelSpec(level).course.react);
+  for (let t = 0; t <= 8; t++) {
+    const set = landingSet(world.rng, left0, count, speed, cr, t === 8);
+    if (!set) continue;
+    world.obstacles.push(...set.obstacles);
+    world.gaps.push(...set.gaps);
+    return set.end;
+  }
+  throw new Error(`no fair landing set at level ${level}`); // touching Grumbles always pass
 }
