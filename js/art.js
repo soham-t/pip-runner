@@ -465,10 +465,11 @@ function heart(ctx, x, y) {
   ctx.fill();
 }
 
-export function drawHud(ctx, { score, coins, lives, distanceM }) {
+export function drawHud(ctx, { score, coins, lives, distanceM, level = 1 }) {
   label(ctx, `SCORE ${score}`, 20, 16);
   drawCoin(ctx, 32, 60, 0);
   label(ctx, `× ${coins}`, 48, 49);
+  label(ctx, `LV ${level}`, 20, 82, 'left', 20, '#ffe08a');
   label(ctx, `${Math.floor(distanceM)} m`, W - 20, 16, 'right');
   for (let i = 0; i < lives; i++) heart(ctx, W - 44 - i * 34, 52);
 }
@@ -498,6 +499,23 @@ export function drawBanner(ctx, text, t) {
   const tw = ctx.measureText(text).width;
   ctx.fillStyle = 'rgba(20,10,30,0.75)'; rr(ctx, -tw / 2 - 24, -34, tw + 48, 68, 14); ctx.fill();
   ctx.fillStyle = '#ffd23f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 0, 2);
+  ctx.restore();
+}
+
+// "LEVEL n" celebration: pops in, holds, fades out over its last 30 frames. Never blocks play.
+export function drawLevelPop(ctx, n, name, t) {
+  const fade = t > 120 ? (150 - t) / 30 : 1;
+  const pop = t < 12 ? 0.6 + 0.4 * (t / 12) : 1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, fade);
+  ctx.translate(W / 2, 200);
+  ctx.scale(pop, pop);
+  ctx.fillStyle = 'rgba(20,10,30,0.7)'; rr(ctx, -230, -60, 460, 120, 18); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 54px "Trebuchet MS", system-ui, sans-serif';
+  ctx.fillStyle = '#ffd23f'; ctx.fillText(`LEVEL ${n}`, 0, -14);
+  ctx.font = 'bold 24px "Trebuchet MS", system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff'; ctx.fillText(name, 0, 34);
   ctx.restore();
 }
 

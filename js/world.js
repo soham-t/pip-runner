@@ -4,6 +4,7 @@ import {
 } from './constants.js';
 import { jumpProfile } from './physics.js';
 import { randRange, randInt } from './rng.js';
+import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX } from './levels.js';
 
 export const FULL_JUMP = jumpProfile(true);
 export const PUNCHABLE = new Set(['wall', 'grumble']);
@@ -23,33 +24,69 @@ export function maxGapWidth(speed) {
   return speed * FULL_JUMP.airFrames * 0.8 - PIP_W;
 }
 
-export function createWorld(rng) {
-  return { rng, nextX: 700, gaps: [], obstacles: [], coins: [], platforms: [], spawnHazards: true };
+const GATE_HALF = GATE_PX / 2;
+const LEVEL_PX = levelStartX(2); // one level in px
+const EASE_PX = 2000; // just after a level mark Pip is still speeding up, so widths use the slower speed
+const MIN_ROOM = 600; // no segment starts unless this much room is left before the next gate
+
+export function createWorld(rng, { leveled = false } = {}) {
+  return {
+    rng, leveled, clock: 0, nextX: 700,
+    gaps: [], steps: [], obstacles: [], coins: [], platforms: [], items: [], doors: [],
+    spawnHazards: true,
+  };
 }
 
+export function nextGateX(x) {
+  return x < levelStartX(LEVEL_COUNT + 1) ? levelStartX(levelAtX(x) + 1) : Infinity;
+}
+
+export function widthSpeedAt(x) {
+  const n = levelAtX(x);
+  return n > 1 && x - levelStartX(n) < EASE_PX ? levelSpec(n - 1).speed : levelSpec(n).speed;
+}
+
+// speed is only used by worlds that are not level-aware (the original endless mode and its tests).
 export function generateUntil(world, untilX, speed) {
-  while (world.nextX < untilX) addSegment(world, speed);
+  while (world.nextX < untilX) {
+    if (!world.leveled) { addSegment(world, { speed, widthSpeed: speed, room: Infinity, lv: null }); continue; }
+    const lastGate = Math.floor(world.nextX / LEVEL_PX) * LEVEL_PX;
+    if (lastGate > 0 && lastGate <= levelStartX(LEVEL_COUNT + 1) && world.nextX < lastGate + GATE_HALF) {
+      world.nextX = lastGate + GATE_HALF; // never start a segment inside the gate just behind us
+      continue;
+    }
+    const gate = nextGateX(world.nextX);
+    const room = gate - GATE_HALF - world.nextX;
+    if (room < MIN_ROOM) { world.nextX = gate + GATE_HALF; continue; }
+    const lv = levelSpec(levelAtX(world.nextX));
+    addSegment(world, { speed: lv.speed, widthSpeed: widthSpeedAt(world.nextX), room, lv });
+  }
 }
 
-function addSegment(world, speed) {
+function addSegment(world, g) {
   const roll = world.rng();
   if (!world.spawnHazards) {
-    if (roll < 0.35) addGap(world, speed);
-    else if (roll < 0.6) addPlatform(world, speed);
+    if (roll < 0.35) addGap(world, g);
+    else if (roll < 0.6) addPlatform(world, g);
     else addCoinRun(world);
     return;
   }
+  if (g.lv) { // leveled worlds roll once more for the world's own features (steps and pools join in Tasks 3-4)
+    const f = world.rng();
+    if (g.lv.platformBoost && f >= 0.35 && f < 0.45) { addPlatform(world, g); return; }
+  }
   if (roll < 0.15) addCoinRun(world);
-  else if (roll < 0.27) addPlatform(world, speed);
-  else if (roll < 0.42) addGap(world, speed);
-  else if (roll < 0.57) addObstacle(world, speed, 'spikes');
-  else if (roll < 0.7) addObstacle(world, speed, 'barrel');
-  else if (roll < 0.85) addObstacle(world, speed, 'wall');
-  else addObstacle(world, speed, 'grumble');
+  else if (roll < 0.27) addPlatform(world, g);
+  else if (roll < 0.42) addGap(world, g);
+  else if (roll < 0.57) addObstacle(world, g, 'spikes');
+  else if (roll < 0.7) addObstacle(world, g, 'barrel');
+  else if (roll < 0.85) addObstacle(world, g, 'wall');
+  else addObstacle(world, g, 'grumble');
 }
 
-function after(world, end, speed) {
-  world.nextX = end + hazardSpacing(speed) + world.rng() * speed * 60;
+function after(world, end, g) {
+  const factor = g.lv ? g.lv.spacing : 1;
+  world.nextX = end + hazardSpacing(g.speed) * factor + world.rng() * g.speed * 60;
 }
 
 function addCoinRun(world) {
@@ -59,36 +96,36 @@ function addCoinRun(world) {
   world.nextX = x0 + n * 40 + 80;
 }
 
-function addPlatform(world, speed) {
+function addPlatform(world, g) {
   const x0 = world.nextX;
   const w = randInt(world.rng, 160, 260);
   world.platforms.push({ x: x0, y: PLATFORM_Y, w, h: PLATFORM_H });
   const n = Math.floor(w / 40);
   for (let i = 0; i < n; i++) world.coins.push({ x: x0 + 20 + i * 40, y: PLATFORM_Y - 24, taken: false });
-  after(world, x0 + w, speed); // spacing after platforms stops Pip jumping a wall from a platform
+  after(world, x0 + w, g); // spacing after platforms stops Pip jumping a wall from a platform
 }
 
-function addGap(world, speed) {
+function addGap(world, g) {
   const x0 = world.nextX;
-  const w = Math.max(60, Math.min(speed * randRange(world.rng, 14, 24), maxGapWidth(speed)));
-  world.gaps.push({ x: x0, w });
+  const w = Math.max(60, Math.min(g.widthSpeed * randRange(world.rng, 14, 24), maxGapWidth(g.widthSpeed)));
+  world.gaps.push({ x: x0, w, kind: 'pit' });
   // Coin arc that traces a full jump centred on the gap.
-  const air = speed * FULL_JUMP.airFrames;
+  const air = g.widthSpeed * FULL_JUMP.airFrames;
   const takeoff = x0 + w / 2 - air / 2;
   for (let f = 4; f < FULL_JUMP.airFrames; f += 6) {
-    world.coins.push({ x: takeoff + speed * f, y: GROUND_Y - FULL_JUMP.path[f - 1] - PIP_H / 2, taken: false });
+    world.coins.push({ x: takeoff + g.widthSpeed * f, y: GROUND_Y - FULL_JUMP.path[f - 1] - PIP_H / 2, taken: false });
   }
-  after(world, x0 + w, speed);
+  after(world, x0 + w, g);
 }
 
-function addObstacle(world, speed, type) {
+function addObstacle(world, g, type) {
   const pad = type === 'barrel' ? BARREL_PAD : 0;
   const [w, h] = SIZES[type];
   const x = world.nextX + pad;
   const o = { type, x, y: GROUND_Y - h, w, h, alive: true, hitPip: false, punchable: PUNCHABLE.has(type) };
-  if (type === 'barrel') Object.assign(o, { vx: -BARREL_ROLL, rot: 0, active: false });
+  if (type === 'barrel') Object.assign(o, { vx: -BARREL_ROLL, rot: 0, active: false, skin: g.lv ? g.lv.barrelSkin : 'barrel' });
   world.obstacles.push(o);
-  after(world, x + w + pad, speed);
+  after(world, x + w + pad, g);
 }
 
 export function clearHazardsBeyond(world, x) {
@@ -98,8 +135,11 @@ export function clearHazardsBeyond(world, x) {
 export function prune(world, minX) {
   world.obstacles = world.obstacles.filter((o) => o.x + o.w > minX);
   world.gaps = world.gaps.filter((g) => g.x + g.w > minX);
+  world.steps = world.steps.filter((q) => q.x + q.w > minX);
   world.platforms = world.platforms.filter((p) => p.x + p.w > minX);
   world.coins = world.coins.filter((c) => !c.taken && c.x + COIN_R > minX);
+  world.items = world.items.filter((it) => !it.taken && it.x + 40 > minX);
+  world.doors = world.doors.filter((d) => !d.used && d.x + d.w > minX);
 }
 
 export function gapAt(world, x) {

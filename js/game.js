@@ -6,12 +6,16 @@ import { computeScore } from './scores.js';
 import { mulberry32 } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
+import { levelAt, levelSpec, LEVEL_M } from './levels.js';
 import { introBeat, introEvents, INTRO_FRAMES, CASE_X } from './intro.js';
 
 export { INTRO_FRAMES };
 const WARN_MIN_FRAMES = 120;
 const BANNER_FRAMES = 150;
 const END_FRAMES = 70;
+const SPEED_EASE = 180;
+const THEME_FADE = 120;
+const POP_FRAMES = 150;
 const toFrames = (ms) => Math.round(ms / C.FRAME_MS);
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
 
@@ -21,7 +25,21 @@ export function createGame(ctx, input, { onGameOver }) {
   const game = {
     paused: false,
     get phase() { return s ? s.phase : 'idle'; },
-    debug: { get state() { return s; } },
+    debug: {
+      get state() { return s; },
+      // Tests only: put Pip at `intoM` metres into level n, on a clear screen.
+      jumpTo(n, intoM = 0) {
+        const spec = levelSpec(n);
+        s.level = n;
+        s.scrollX = ((n - 1) * LEVEL_M + intoM) * C.PX_PER_M;
+        s.speed = s.speedFrom = s.speedTo = spec.speed;
+        s.speedT = SPEED_EASE;
+        s.theme = spec.world; s.themeFrom = null;
+        const w = s.world;
+        for (const k of ['gaps', 'steps', 'obstacles', 'coins', 'platforms', 'items', 'doors']) w[k] = [];
+        w.nextX = s.scrollX + C.W;
+      },
+    },
     start(player, seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) {
       s = newRun(player, seed);
       game.paused = false;
@@ -42,8 +60,10 @@ export function createGame(ctx, input, { onGameOver }) {
     const rng = mulberry32(seed);
     return {
       phase: 'intro', t: 0, clock: 0, skip: false, player, rng,
-      world: createWorld(rng),
-      scrollX: 0, speed: C.SPEED_START,
+      world: createWorld(rng, { leveled: true }),
+      scrollX: 0, speed: levelSpec(1).speed,
+      level: 1, theme: 0, themeFrom: null, themeT: 0,
+      speedFrom: levelSpec(1).speed, speedTo: levelSpec(1).speed, speedT: SPEED_EASE, levelPop: null,
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
       lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
@@ -52,7 +72,7 @@ export function createGame(ctx, input, { onGameOver }) {
     };
   }
 
-  const level = () => Math.floor(s.scrollX / C.PX_PER_M / C.SPEED_STEP_M);
+  const distanceM = () => s.scrollX / C.PX_PER_M;
   const pipBox = () => ({ x: s.pip.x, y: s.pip.y, w: s.pip.w, h: s.pip.h });
   const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, distanceM: s.scrollX / C.PX_PER_M });
 
@@ -76,9 +96,9 @@ export function createGame(ctx, input, { onGameOver }) {
     s.t++;
     const w = s.world;
     const p = s.pip;
-    s.speed = Math.min(C.SPEED_MAX, C.SPEED_START + C.SPEED_STEP * level());
+    easeSpeed();
     s.scrollX += s.speed;
-    generateUntil(w, s.scrollX + C.W + 400, s.speed);
+    generateUntil(w, s.scrollX + C.W + 400);
     prune(w, s.scrollX - 200);
 
     const fighting = isFighting();
@@ -111,6 +131,8 @@ export function createGame(ctx, input, { onGameOver }) {
     updateNotes();
     updateBullets();
     tickParticles();
+    checkLevel();
+    tickLevelFx();
     updateFight();
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
   }
@@ -125,6 +147,43 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.t >= END_FRAMES) {
       s.phase = 'over';
       onGameOver({ player: s.player, ...totals(), score: computeScore(totals()), endedAt: new Date().toISOString() }, s.cause);
+    }
+  }
+
+  // ---------- levels ----------
+  function easeSpeed() {
+    if (s.speedT < SPEED_EASE) {
+      s.speedT++;
+      s.speed = s.speedFrom + (s.speedTo - s.speedFrom) * (s.speedT / SPEED_EASE);
+    } else s.speed = s.speedTo;
+  }
+
+  function checkLevel() {
+    const target = levelAt(distanceM());
+    if (target > s.level && s.fight === 'none') levelUp(target);
+  }
+
+  function levelUp(n) {
+    const spec = levelSpec(n);
+    s.level = n;
+    s.speedFrom = s.speed;
+    s.speedTo = spec.speed;
+    s.speedT = 0;
+    if (spec.world !== s.theme) { s.themeFrom = s.theme; s.theme = spec.world; s.themeT = 0; }
+    s.levelPop = { n, name: spec.worldName, t: 0 };
+    confetti();
+    sfx.levelUp();
+  }
+
+  function tickLevelFx() {
+    if (s.levelPop && ++s.levelPop.t >= POP_FRAMES) s.levelPop = null;
+    if (s.themeFrom !== null && ++s.themeT >= THEME_FADE) s.themeFrom = null;
+  }
+
+  function confetti() {
+    const colors = ['#ffd23f', '#ff5c8a', '#4ad7ff', '#7cff6b', '#ffffff'];
+    for (let i = 0; i < 60; i++) {
+      s.particles.push({ x: Math.random() * C.W, y: -10 - Math.random() * 60, vx: (Math.random() - 0.5) * 3, vy: 1 + Math.random() * 3, life: 120, maxLife: 120, size: 6, color: colors[i % colors.length] });
     }
   }
 
@@ -293,7 +352,7 @@ export function createGame(ctx, input, { onGameOver }) {
         s.apple = null;
         s.bullets = [];
         w.spawnHazards = true;
-        s.nextFightAt = s.coins + nextFightTarget(s.rng, false, level());
+        s.nextFightAt = s.coins + nextFightTarget(s.rng, false, s.level - 1);
       }
     }
   }
@@ -378,9 +437,10 @@ export function createGame(ctx, input, { onGameOver }) {
     }
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run' });
     art.drawParticles(ctx, s.particles);
-    art.drawHud(ctx, { score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M });
+    art.drawHud(ctx, { score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level });
     if (isFighting() && s.apple.state === 'fight') art.drawAppleLife(ctx, s.apple.life / s.apple.maxLife);
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
+    if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);
     if (game.paused) art.drawPaused(ctx);
   }
 

@@ -50,6 +50,7 @@ export const sfx = {
   hurt: () => tone(220, 0.3, 'sawtooth', 0.07, 80),
   shot: () => tone(880, 0.07, 'square', 0.03, 440),
   hit: () => tone(180, 0.06, 'square', 0.05, 120),
+  levelUp: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.05, null, i * 0.09)),
   note: () => tone(1568, 0.08, 'triangle', 0.05),
   warn: () => { tone(523, 0.15, 'square', 0.05); tone(392, 0.25, 'square', 0.05, null, 0.18); },
   laugh: () => [0, 0.12, 0.24, 0.36].forEach((d, i) => tone(300 - i * 30, 0.1, 'sawtooth', 0.05, null, d)),
