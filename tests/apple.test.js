@@ -3,13 +3,15 @@ import { mulberry32 } from '../js/rng.js';
 import {
   nextFightTarget, createApple, appleUpdate, appleHit, appleBox, appleScreenX, creepSpeed,
 } from '../js/apple.js';
-import { APPLE_START_GAP, APPLE_PUSHBACK, PIP_X, PIP_W, GROUND_Y, APPLE_H, W } from '../js/constants.js';
+import {
+  APPLE_START_GAP, APPLE_PUSHBACK, APPLE_CARPET_LIFT, PIP_X, PIP_W, PIP_H, GUN_Y_OFFSET, GROUND_Y, APPLE_H, W,
+} from '../js/constants.js';
 
 function landed(seed = 1) {
   const rng = mulberry32(seed);
   const a = createApple(rng);
   let ev = [];
-  for (let i = 0; i < 200 && a.state === 'enter'; i++) ev = ev.concat(appleUpdate(a, rng, false));
+  for (let i = 0; i < 200 && a.state === 'enter'; i++) ev = ev.concat(appleUpdate(a));
   return { a, rng, ev };
 }
 
@@ -25,17 +27,17 @@ test('apple: fight targets follow the spec ranges', () => {
 test('apple: drops in, lands, and starts at the start distance', () => {
   const { a, ev } = landed();
   eq(a.state, 'fight'); assert(ev.includes('landed'));
-  eq(a.gap, APPLE_START_GAP); eq(a.lift, 0);
+  eq(a.gap, APPLE_START_GAP); eq(a.lift, APPLE_CARPET_LIFT);
   assert(a.duration >= 20 * 60 && a.duration <= 35 * 60, `duration ${a.duration}`);
   eq(appleScreenX(a), PIP_X + PIP_W + APPLE_START_GAP);
   assert(appleScreenX(a) + 44 < W, 'fully on screen');
-  eq(appleBox(a).y, GROUND_Y - APPLE_H);
+  eq(appleBox(a).y, GROUND_Y - APPLE_H - APPLE_CARPET_LIFT);
 });
 
 test('apple: if Pip never fires, Apple reaches him in roughly 5–11 seconds', () => {
   const { a, rng } = landed();
   let frames = 0; let ev = [];
-  while (!ev.includes('reached') && frames < 2000) { ev = appleUpdate(a, rng, false); frames++; }
+  while (!ev.includes('reached') && frames < 2000) { ev = appleUpdate(a); frames++; }
   assert(ev.includes('reached'), 'should reach');
   assert(frames >= 300 && frames <= 650, `took ${frames} frames`);
 });
@@ -45,7 +47,7 @@ test('apple: steady hits keep Apple away until he flees, then he leaves', () => 
   let ev = []; let f = 0; const seen = new Set();
   while (a.state !== 'gone' && f < 4000) {
     if (f % 11 === 0) appleHit(a);
-    ev = appleUpdate(a, rng, false); ev.forEach((e) => seen.add(e)); f++;
+    ev = appleUpdate(a); ev.forEach((e) => seen.add(e)); f++;
   }
   assert(!seen.has('reached'), 'never reached');
   assert(seen.has('flee') && seen.has('gone'), [...seen].join());
@@ -65,17 +67,25 @@ test('apple: hits do nothing while entering or fleeing', () => {
   a.state = 'flee'; assert(!appleHit(a));
 });
 
-test('apple: hops on a timer and immediately over a gap, then lands', () => {
-  const { a, rng } = landed();
-  const ev = appleUpdate(a, rng, true);
-  assert(ev.includes('hop'));
-  let maxLift = 0; let f = 0;
-  do { appleUpdate(a, rng, false); maxLift = Math.max(maxLift, a.lift); f++; } while (a.lift > 0 && f < 200);
-  assert(maxLift > 60 && maxLift < 120, `lift ${maxLift}`);
-  const { a: b, rng: r2 } = landed(4);
-  let hopped = false;
-  for (let i = 0; i < 200; i++) if (appleUpdate(b, r2, false).includes('hop')) hopped = true;
-  assert(hopped, 'timer hop within 200 frames');
+test('apple: rides a magic carpet and never hops, even over gaps', () => {
+  const { a } = landed();
+  for (let i = 0; i < 1200 && a.state === 'fight'; i++) {
+    const ev = appleUpdate(a);
+    assert(!ev.includes('hop'), `hopped at frame ${i}`);
+    assert(Math.abs(a.lift - APPLE_CARPET_LIFT) <= 4, `lift ${a.lift} at frame ${i}`);
+    a.gap = APPLE_START_GAP;
+  }
+});
+
+test('apple: shots fired by Pip standing on the ground always line up with Apple', () => {
+  const { a } = landed();
+  const bulletTop = GROUND_Y - PIP_H + GUN_Y_OFFSET;
+  for (let i = 0; i < 600; i++) {
+    appleUpdate(a);
+    a.gap = APPLE_START_GAP;
+    const b = appleBox(a);
+    assert(b.y < bulletTop && b.y + b.h > bulletTop + 5, `miss at frame ${i}: apple ${b.y}..${b.y + b.h}`);
+  }
 });
 
 test('apple: creep speeds up during the fight', () => {

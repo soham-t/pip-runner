@@ -215,7 +215,7 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function fire(tapped) {
-    s.bullets.push({ x: s.pip.x + s.pip.w + 18, y: s.pip.y + 26, w: 12, h: 5 });
+    s.bullets.push({ x: s.pip.x + s.pip.w + 18, y: s.pip.y + C.GUN_Y_OFFSET, w: 12, h: 5 });
     s.shotCd = toFrames(tapped ? C.SHOT_COOLDOWN_MS : C.SHOT_HOLD_COOLDOWN_MS);
     sfx.shot();
   }
@@ -258,8 +258,7 @@ export function createGame(ctx, input, { onGameOver }) {
       }
     } else if (s.fight === 'fight') {
       const a = s.apple;
-      const ab = appleBox(a);
-      const ev = appleUpdate(a, s.rng, !!gapAt(w, s.scrollX + ab.x + ab.w / 2));
+      const ev = appleUpdate(a);
       if (ev.includes('reached')) {
         s.phase = 'poisoned';
         s.t = 0;
@@ -359,6 +358,7 @@ export function createGame(ctx, input, { onGameOver }) {
         facing: s.apple.state === 'flee' ? 'right' : 'left',
         t: s.clock,
         raised: s.apple.state === 'fight',
+        carpet: true,
       });
     }
     art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run' });

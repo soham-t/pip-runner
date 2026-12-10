@@ -137,10 +137,11 @@ export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false } = {}
   }
 }
 
-export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true } = {}) {
+export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true, carpet = false } = {}) {
   const flip = facing === 'right';
   const img = sprite('apple', APPLE_ROWS, APPLE_PAL);
-  const bob = Math.floor(t / 6) % 2;
+  const bob = carpet ? 0 : Math.floor(t / 6) % 2; // no running bounce while riding the carpet
+  if (carpet) drawCarpet(ctx, box.x - 18, box.y + box.h - 2, box.w + 36, t);
   const x = box.x - 2;
   const y = box.y - bob;
   blit(ctx, img, x, y, flip);
@@ -148,6 +149,28 @@ export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, br
   const back = flip ? x - 20 : x + img.width - 6;
   if (bottle) drawBottle(ctx, front, y + (raised ? 22 : 44));
   if (briefcase) drawBriefcase(ctx, back, y + 52);
+}
+
+// Flying carpet: a rippling purple rug with gold trim and tassels. (x, y) is its top-left edge.
+export function drawCarpet(ctx, x, y, w, t) {
+  const h = 10;
+  const wave = (i) => Math.sin(t * 0.15 + i * 0.6) * 2.5;
+  const steps = 8;
+  ctx.fillStyle = '#6a1b9a';
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) ctx.lineTo(x + (w * i) / steps, y + wave(i));
+  for (let i = steps; i >= 0; i--) ctx.lineTo(x + (w * i) / steps, y + h + wave(i));
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ff9f1c';
+  for (let i = 1; i < steps; i += 2) ctx.fillRect(x + (w * i) / steps - 2, y + 3 + wave(i), 4, 4);
+  ctx.fillStyle = '#ffd23f';
+  for (const [tx, i] of [[x, 0], [x + w, steps]]) {
+    for (let k = -1; k <= 1; k++) ctx.fillRect(tx + (tx === x ? -5 : 1), y + 2 + k * 3 + wave(i), 4, 2);
+  }
 }
 
 export function drawBottle(ctx, x, y) {

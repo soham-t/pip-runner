@@ -30,11 +30,13 @@ export const INVULN_MS = 1500;
 export const SHOT_COOLDOWN_MS = 180;
 export const SHOT_HOLD_COOLDOWN_MS = 360; // holding the button fires at half rate; tapping is faster
 export const BULLET_SPEED = 14;
+export const GUN_Y_OFFSET = 26; // bullet height below the top of Pip's box
 
 export const APPLE_W = 44;
 export const APPLE_H = 80;
 export const APPLE_START_GAP = 600;
 export const APPLE_PUSHBACK = 40;
+export const APPLE_CARPET_LIFT = 16; // Apple hovers this high on his magic carpet
 export const APPLE_CREEP_BASE = 1.0;  // px/frame at fight start
 export const APPLE_CREEP_RAMP = 0.04; // px/frame added per second of fight
 
