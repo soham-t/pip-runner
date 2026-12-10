@@ -3,7 +3,7 @@ import { mulberry32 } from '../js/rng.js';
 import { W, H, GROUND_Y, PX_PER_M } from '../js/constants.js';
 import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports } from '../js/bonus.js';
 import { createWorld, generateUntil, maxGapWidth, clearRange } from '../js/world.js';
-import { levelAtX, levelStartX } from '../js/levels.js';
+import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT } from '../js/levels.js';
 import { headless, step } from './headless.js';
 
 test('bonus: the cloud course lasts the whole stage and every hop is easy', () => {
@@ -116,6 +116,47 @@ test('bonus: returning over a pit, spikes and a step still lands Pip safely on c
   const inRange = (o) => o.x + (o.w ?? 0) > a && o.x < z;
   for (const k of ['gaps', 'steps', 'obstacles']) eq(st.world[k].filter(inRange).length, 0, `${k} cleared`);
   const lives = st.lives;
+  step(r, 60);
+  assert(st.pip.onGround && st.pip.y + st.pip.h === GROUND_Y, 'landed on flat ground');
+  eq(st.lives, lives);
+});
+
+test('bonus: even the latest door plus a full bonus and return ends before the next level gate', () => {
+  for (let n = 2; n < LEVEL_COUNT; n++) {
+    const doorX = levelStartX(n) + 400 * PX_PER_M;
+    const end = doorX + BONUS_FRAMES * levelSpec(n).speed + W + 200; // bonus distance plus the cleared return stretch
+    assert(end < levelStartX(n + 1) - GATE_PX / 2, `level ${n}: bonus could reach the gate`);
+  }
+});
+
+test('bonus: a level mark and a due fight crossed during a bonus wait; Pip returns safely, then both happen', () => {
+  const r = headless();
+  const n = 3;
+  r.game.debug.jumpTo(n, 985);
+  const st = r.st;
+  st.world.doors.push({ x: st.scrollX + st.pip.x, y: st.pip.y, w: 48, h: 64, used: false });
+  step(r);
+  assert(st.bonus, 'bonus started');
+  const mark = levelStartX(n + 1);
+  const b = st.bonus;
+  b.clouds = [{ x: 0, y: b.clouds[0].y, w: 1e7, h: 18 }];
+  st.nextFightAt = 0;
+  const lives = st.lives;
+  let crossed = false;
+  for (let i = 0; i < BONUS_FRAMES + 2 && st.bonus; i++) {
+    step(r);
+    if (st.scrollX > mark) crossed = true;
+    if (st.bonus) { eq(st.level, n, 'level waits during the bonus'); eq(st.fight, 'none', 'fight waits during the bonus'); }
+  }
+  assert(crossed, 'the bonus really crossed the level mark');
+  eq(st.bonus, null);
+  const front = st.scrollX + st.pip.x;
+  for (const k of ['gaps', 'steps', 'obstacles', 'platforms']) {
+    assert(st.world[k].every((o) => o.x + (o.w ?? 0) <= front || o.x >= mark + GATE_PX / 2), `${k} between Pip and the gate`);
+  }
+  step(r, 5);
+  eq(st.level, n + 1, 'level change after the return');
+  eq(st.fight, 'warn', 'fight starts after the return');
   step(r, 60);
   assert(st.pip.onGround && st.pip.y + st.pip.h === GROUND_Y, 'landed on flat ground');
   eq(st.lives, lives);
