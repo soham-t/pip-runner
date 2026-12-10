@@ -24,6 +24,10 @@ Apple has stolen the briefcase full of cash, and Pip is giving chase. Run, jump,
 - **Combo:** keep collecting and punching without a break for ×2 up to ×5 points.
 - **Sky doors:** from level 2, a glowing door hides a 12-second bonus stage full of coins.
 - **Apple fights:** once per level. From level 5 Apple fires back (hold C to shield; you can't fire while shielding), later he wears armour, fires bursts and lobs bottles. Grab ⚡ capsules for power shots. At 10 km comes the three-phase boss; beat him to win.
+- **Stomp Grumbles.** Land on a Grumble from above and it squashes: Pip bounces and it scores like a punch. Touching one any other way still hurts.
+- **Sky stages fight back.** From level 4, Pip drops back from a sky stage onto Grumbles (stomp them!), and from level 13 there is a pit or spikes after them. Cloud hops get longer and clouds narrower as levels rise; from level 12 some clouds drift.
+- **Upgrade your gun in fights.** From level 3, ⚡ capsules float in during Apple fights. Each one raises the gun a tier: Blaster → Rapid → Double → Spread (its high shot pops Apple's bottles) → Power. Every hit from Apple drops a tier, and each fight starts again at the Blaster. The top tier rises with level: Double up to level 6, Spread up to level 12, Power from 13.
+- **It gets hard.** Levels 1-3 are gentle; from level 4 hazards come closer together and in chains (spikes then a pit, a barrel then a wall...). From level 8 Apple's fights run longer too, up to 100 hits instead of 50. Reaching Apple's last stand at 10 km takes real skill.
 
 **Score** = metres + points (coins, punches and banknotes times your combo, plus 100 per fight, 50 per armour broken and 5000 for beating the boss).
 
@@ -53,6 +57,11 @@ Then open http://localhost:8771. The game uses ES modules, so it needs a web ser
 node tests/run-node.mjs
 ```
 Browser tests (art and game): open http://localhost:8771/tests/tests.html.
+
+Robot players prove the difficulty curve: `tests/course-robots.test.js` (a skilled robot clears every level, a relaxed one runs out of lives in levels 6-10) and `tests/robots.test.js` (fights). To see the curves while tuning:
+
+    node tests/tools/tune.mjs course
+    node tests/tools/tune.mjs fights
 
 ## Credits
 
