@@ -1,9 +1,9 @@
 import * as C from './constants.js';
-import { createSeed, stepSeed } from './grow.js';
+import { createSeed, stepSeed, createCap, CAP_VX, CAP_RANGE, CAP_FLOAT_W } from './grow.js';
 import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize, ledgeContact } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
-import { groundTopAt, faceHit, bobFloats } from './terrain.js';
+import { groundTopAt, faceHit, bobFloats, FLOAT_TOP } from './terrain.js';
 import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createEnergy, tickEnergy, spendEnergy, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD, createRocket, ROCKET_Y } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
@@ -91,7 +91,7 @@ export function createGame(ctx, input, { onGameOver }) {
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
       prevFeet: C.GROUND_Y, squashes: [],
       crouching: false,
-      energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null, big: false, growT: 0, seeds: [],
+      energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null, big: false, growT: 0, seeds: [], caps: [],
     };
     st.nextFightAt = fightAtM(rng, 1);
     return st;
@@ -176,6 +176,7 @@ export function createGame(ctx, input, { onGameOver }) {
     collectCoins();
     collectItems();
     updateSeeds();
+    updateCaps();
     enterDoors();
     updateNotes();
     updateBullets();
@@ -409,6 +410,7 @@ export function createGame(ctx, input, { onGameOver }) {
     door.used = true;
     s.bonus = createBonus(s.rng, s.speed, levelSpec(s.level).bonus);
     s.bullets = [];
+    s.seeds = []; s.caps = [];
     s.punchT = 0;
     moveTo(C.PIP_X);
     s.pip.y = s.bonus.clouds[0].y - s.pip.h;
@@ -533,6 +535,45 @@ export function createGame(ctx, input, { onGameOver }) {
     s.seeds = s.seeds.filter((sd) => !sd.lost);
   }
 
+  // Sliding caps (spec 6.3): along the ground and over steps, knocking out Grumbles and barrels,
+  // broken by walls and spikes, lost in pits, and a float in the first stretch of a pool.
+  // The course scrolls, so the cap moves s.speed + CAP_VX in the world: CAP_VX ahead of Pip on screen.
+  function updateCaps() {
+    const w = s.world;
+    for (const c of s.caps) {
+      c.x += s.speed + CAP_VX;
+      c.travel += CAP_VX;
+      if (c.travel > CAP_RANGE) { c.gone = true; continue; }
+      const g = gapAt(w, c.x + c.w / 2);
+      if (g) {
+        c.gone = true;
+        if (g.kind === 'water' || g.kind === 'lava') capFloat(g);
+        continue;
+      }
+      c.y = groundTopAt(w, c.x + c.w / 2) - c.h;
+      for (const o of w.obstacles) {
+        if (!o.alive || o.flyer || !aabb(c, o)) continue;
+        if (o.type === 'grumble' || o.type === 'barrel') {
+          o.alive = false;
+          scorePunch({ x: o.x - s.scrollX, y: o.y, w: o.w, h: o.h }, '#8e44ad');
+        } else { c.gone = true; break; }
+      }
+    }
+    s.caps = s.caps.filter((c) => !c.gone);
+  }
+
+  // A cap reaching a pool floats between the bank and the first float, unless one already does.
+  // Floats are fixed in the world like every other float, so Pip meets it as the course scrolls.
+  function capFloat(pool) {
+    const own = s.world.platforms.filter((q) => q.pool === pool);
+    if (own.some((q) => q.kind === 'cap')) { sfx.splash(); return; }
+    const first = Math.min(pool.x + pool.w, ...own.map((q) => q.x));
+    const fw = Math.min(CAP_FLOAT_W, first - pool.x - 8);
+    if (fw < 20) { sfx.splash(); return; }
+    s.world.platforms.push({ x: pool.x + (first - pool.x - fw) / 2, y: FLOAT_TOP, w: fw, h: C.PLATFORM_H, kind: 'cap', bob: true, baseY: FLOAT_TOP, phase: 0, pool });
+    sfx.splash();
+  }
+
   function respawn() {
     const p = s.pip;
     const fellAt = s.scrollX + p.x + p.w / 2; // find the pit where he actually fell...
@@ -574,6 +615,7 @@ export function createGame(ctx, input, { onGameOver }) {
       if (o.type === 'grumble' && stomps(s.prevFeet, { ...pipBox(), vy: s.pip.vy }, box)) {
         o.alive = false;
         s.squashes.push({ x: o.x, y: o.y, w: o.w, h: o.h, t: 0 });
+        if (s.big) s.caps.push(createCap(o)); // Big Pip knocks its cap off
         s.pip.y = box.y - s.pip.h;
         s.pip.vy = C.STOMP_BOUNCE;
         s.pip.holdFrames = C.MAX_JUMP_HOLD_FRAMES; // a held jump must not stretch the bounce
@@ -949,6 +991,7 @@ export function createGame(ctx, input, { onGameOver }) {
       else art.drawGrumble(ctx, b, s.clock);
     }
     for (const q of s.squashes) if (onScreen(q.x - sx, q.w)) art.drawSquashedGrumble(ctx, { x: q.x - sx, y: q.y, w: q.w, h: q.h }, q.t);
+    for (const c of s.caps) if (onScreen(c.x - sx, c.w)) art.drawCap(ctx, { x: c.x - sx, y: c.y, w: c.w, h: c.h }, s.clock);
     for (const n of s.notes) art.drawBanknote(ctx, n.x - sx, n.y, s.clock);
     for (const b of s.bullets) art.drawBullet(ctx, b);
     for (const sh of s.shots) {

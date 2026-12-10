@@ -460,8 +460,18 @@ export function drawSeed(ctx, b, t) {
 
 const FLOAT_COLORS = {
   log: ['#8b5a2b', '#5c3a1a'], pad: ['#3fae3a', '#2a7a26'], pier: ['#a07a4a', '#6a4e30'],
-  crate: ['#c9934a', '#7a5520'], stone: ['#6a6a72', '#3a3a40'],
+  cap: ['#8e44ad', '#5b2470'], crate: ['#c9934a', '#7a5520'], stone: ['#6a6a72', '#3a3a40'],
 };
+
+// A Grumble's cap knocked off by Big Pip, sliding along: a purple dome with cream spots.
+export function drawCap(ctx, b, t) {
+  const wob = Math.sin(t * 0.6) * 1.5;
+  ctx.fillStyle = '#8e44ad';
+  ctx.beginPath(); ctx.ellipse(b.x + b.w / 2, b.y + b.h, b.w / 2, b.h + wob, 0, Math.PI, 0); ctx.fill();
+  ctx.strokeStyle = '#5b2470'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#f3e2c0';
+  for (const fx of [0.3, 0.55, 0.78]) { ctx.beginPath(); ctx.arc(b.x + b.w * fx, b.y + b.h * 0.55, 3, 0, Math.PI * 2); ctx.fill(); }
+}
 
 export function drawFloat(ctx, b, kind) {
   const [fill, edge] = FLOAT_COLORS[kind] ?? FLOAT_COLORS.stone;
@@ -472,6 +482,7 @@ export function drawFloat(ctx, b, kind) {
   ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke();
   if (kind === 'log') { ctx.fillStyle = edge; ctx.beginPath(); ctx.arc(b.x + b.w - 8, b.y + b.h / 2, 4, 0, Math.PI * 2); ctx.fill(); }
   if (kind === 'crate') { ctx.beginPath(); ctx.moveTo(b.x + 3, b.y + 3); ctx.lineTo(b.x + b.w - 3, b.y + b.h - 3); ctx.stroke(); }
+  if (kind === 'cap') { ctx.fillStyle = '#f3e2c0'; for (const fx of [0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.arc(b.x + b.w * fx, b.y + b.h / 2, 3, 0, Math.PI * 2); ctx.fill(); } }
 }
 
 export function drawCoin(ctx, x, y, t) {

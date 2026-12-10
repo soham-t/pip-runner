@@ -187,3 +187,10 @@ test('art: the power brick glows until cracked; the seed draws; big Pip is drawn
   const big = canvas(); art.drawPip(big, { x: 100, y: 64, w: 49, h: 76 }, { pose: 'run', t: 0 });
   assert(painted(big, 90, 54, 80, 16), 'big Pip reaches up to his taller box');
 });
+
+test('art: the sliding cap and the cap float draw', () => {
+  const c = canvas(); art.drawCap(c, { x: 100, y: 100, w: 44, h: 22 }, 0);
+  assert(painted(c, 90, 90, 70, 40), 'cap drew nothing');
+  const f = canvas(); art.drawFloat(f, { x: 100, y: 100, w: 56, h: 16 }, 'cap');
+  assert(painted(f, 90, 90, 80, 40), 'cap float drew nothing');
+});

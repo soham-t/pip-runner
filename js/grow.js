@@ -1,5 +1,5 @@
 // The grow seed (spec §6.1) and, from Task 8, the sliding cap. Plain objects in world x.
-import { H } from './constants.js';
+import { H, GROUND_Y } from './constants.js';
 import { createBody, stepBody } from './physics.js';
 
 export const SEED_W = 24;
@@ -21,4 +21,15 @@ export function stepSeed(seed, supports, speed = 0) {
   seed.x += speed + SEED_VX;
   stepBody(seed, false, supports);
   if (seed.y > H) seed.lost = true;
+}
+
+// The cap a big stomp knocks off a Grumble (spec 6.3): it slides ahead along the ground.
+export const CAP_W = 44;
+export const CAP_H = 22;
+export const CAP_VX = 4; // px a frame on screen: each frame it moves s.speed + CAP_VX along the world
+export const CAP_RANGE = 1200; // it fades after sliding this far on screen
+export const CAP_FLOAT_W = 56; // as a float in a pool
+
+export function createCap(grumble) {
+  return { x: grumble.x + grumble.w / 2 - CAP_W / 2, y: GROUND_Y - CAP_H, w: CAP_W, h: CAP_H, travel: 0, gone: false };
 }
