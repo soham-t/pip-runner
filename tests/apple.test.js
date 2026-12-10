@@ -47,21 +47,21 @@ test('apple: steady hits keep Apple away until he flees, then he leaves', () => 
   assert(seen.has('flee') && seen.has('gone'), [...seen].join());
 });
 
-test('apple: level 1 needs 25-35 hits; +1.5 per level, capped at 50', () => {
+test('apple: level 1 needs 25-35 hits; later levels add their tuned bonus', () => {
   eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_CAP], [25, 35, 50]);
   const rng = mulberry32(4);
   for (let i = 0; i < 200; i++) {
     const one = createApple(rng, levelSpec(1).apple).life;
     assert(one >= 25 && one <= 35, `level 1 life ${one}`);
     const five = createApple(rng, levelSpec(5).apple).life;
-    assert(five >= 31 && five <= 41, `level 5 life ${five}`);
-    eq(createApple(rng, levelSpec(20).apple).life, APPLE_LIFE_CAP);
+    const bonus = levelSpec(5).apple.lifeBonus;
+    assert(five >= 25 + bonus && five <= 35 + bonus, `level 5 life ${five}`);
   }
 });
 
 test('apple: his creep speed comes from the level', () => {
   const a = createApple(mulberry32(1), levelSpec(20).apple);
-  eq(a.creep, 2.8);
+  eq(a.creep, levelSpec(20).apple.creep);
   assert(creepSpeed(0, a.creep) > creepSpeed(0), 'faster than level 1');
 });
 

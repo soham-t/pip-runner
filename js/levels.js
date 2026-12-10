@@ -28,6 +28,22 @@ export function levelAt(distanceM) {
 export const levelAtX = (x) => levelAt(x / PX_PER_M);
 export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 
+// Apple's fight tuning, one row per level (index 0 = level 1). Tuned with the robot players in
+// tests/robots.test.js: a good player must win every fight with ≥ 80 px to spare; a player who
+// fires half the time must lose most fights from level 5. Armour only where spec §5.2 puts it.
+export const APPLE_TUNE = [
+  { creep: 2.39, lifeBonus: 0, armour: 0 }, { creep: 2.39, lifeBonus: 0, armour: 0 },
+  { creep: 2.39, lifeBonus: 1, armour: 0 }, { creep: 2.39, lifeBonus: 1, armour: 0 },
+  { creep: 2.39, lifeBonus: 2, armour: 0 }, { creep: 2.39, lifeBonus: 2, armour: 0 },
+  { creep: 2.39, lifeBonus: 3, armour: 0 }, { creep: 2.39, lifeBonus: 3, armour: 0 },
+  { creep: 2.39, lifeBonus: 2, armour: 6 }, { creep: 2.39, lifeBonus: 2, armour: 0 },
+  { creep: 2.39, lifeBonus: 2, armour: 6 }, { creep: 2.39, lifeBonus: 2, armour: 0 },
+  { creep: 2.39, lifeBonus: 1, armour: 6 }, { creep: 2.39, lifeBonus: 1, armour: 0 },
+  { creep: 2.39, lifeBonus: 1, armour: 6 }, { creep: 2.39, lifeBonus: 1, armour: 0 },
+  { creep: 2.39, lifeBonus: 0, armour: 4 }, { creep: 2.39, lifeBonus: 0, armour: 4 },
+  { creep: 2.39, lifeBonus: 0, armour: 3 }, { creep: 2.42, lifeBonus: 0, armour: 3 },
+];
+
 export function levelSpec(n) {
   const world = Math.floor((n - 1) / 2);
   const id = WORLDS[world].id;
@@ -47,11 +63,11 @@ export function levelSpec(n) {
     platformBoost: id === 'forest',
     barrelSkin: SKINS[id] ?? 'barrel',
     apple: {
-      lifeBonus: 1.5 * (n - 1),
+      lifeBonus: APPLE_TUNE[n - 1].lifeBonus,
       lifeCap: 50,
-      creep: +(2.4 + (0.4 * (n - 1)) / 19).toFixed(3),
+      creep: APPLE_TUNE[n - 1].creep,
       shoots: n >= 5,
-      armour: n >= 17 || [9, 11, 13, 15].includes(n) ? 12 + Math.floor(n / 2) : 0,
+      armour: APPLE_TUNE[n - 1].armour,
       mixed: n >= 13,
       warn: n >= 17 ? 22 : 30,
       boosters: n >= 3,
@@ -67,9 +83,9 @@ export function fightAtM(rng, n) {
 
 // The boss at the end of level 20: one big fight in three phases (spec §5.7).
 export const BOSS_PHASES = [
-  { life: 40, armour: 0, mixed: false, warn: 22, atk: [90, 130] }, // rapid single blobs
-  { life: 40, armour: 25, mixed: 'burst', warn: 22, atk: [150, 210] }, // armour back on, plus bursts
-  { life: 50, armour: 0, mixed: true, warn: 22, atk: [120, 170] }, // everything
+  { life: 30, armour: 0, mixed: false, warn: 22, atk: [90, 130] }, // rapid single blobs
+  { life: 30, armour: 4, mixed: 'burst', warn: 22, atk: [150, 210] }, // armour back on, plus bursts
+  { life: 40, armour: 0, mixed: true, warn: 22, atk: [120, 170] }, // everything
 ];
 
 export function bossCfg(phase) {

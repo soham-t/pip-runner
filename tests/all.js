@@ -13,3 +13,4 @@ import './powerups.test.js';
 import './bonus.test.js';
 import './fights.test.js';
 import './boss.test.js';
+import './robots.test.js';

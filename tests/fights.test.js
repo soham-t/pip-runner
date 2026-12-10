@@ -11,11 +11,13 @@ test('fights: Apple comes better prepared level by level', () => {
   const A = (n) => levelSpec(n).apple;
   eq([4, 5].map((n) => A(n).shoots), [false, true]);
   eq([2, 3].map((n) => A(n).boosters), [false, true]);
-  eq([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((n) => A(n).armour), [0, 16, 0, 17, 0, 18, 0, 19, 0, 20, 21, 21, 22]);
+  for (let n = 1; n <= 20; n++) {
+    eq(A(n).armour > 0, [9, 11, 13, 15, 17, 18, 19, 20].includes(n), `armour at level ${n}`);
+    if (n > 1) assert(A(n).creep >= A(n - 1).creep, `creep never drops (level ${n})`);
+  }
   eq([12, 13].map((n) => A(n).mixed), [false, true]);
   eq([16, 17].map((n) => A(n).warn), [30, 22]);
-  eq([A(1).creep, A(20).creep], [2.4, 2.8]);
-  eq([A(1).lifeBonus, A(11).lifeBonus, A(1).lifeCap], [0, 15, 50]);
+  eq(A(1).lifeCap, 50);
 });
 
 test('fights: each level has one fight 450-600 m into it', () => {

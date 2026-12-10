@@ -5,9 +5,9 @@ import { planAttack } from '../js/fight.js';
 import { APPLE_START_GAP, POINTS, GROUND_Y } from '../js/constants.js';
 import { headless, step, bossFight, fightAt, clearCourse } from './headless.js';
 
-test('boss: three phases: 40 / 40 / 50 life, armour in phase 2', () => {
-  eq(BOSS_PHASES.map((p) => p.life), [40, 40, 50]);
-  eq(BOSS_PHASES.map((p) => p.armour), [0, 25, 0]);
+test('boss: three phases, armour only in phase 2', () => {
+  eq(BOSS_PHASES.length, 3);
+  eq(BOSS_PHASES.map((p) => p.armour > 0), [false, true, false], 'armour only in phase 2');
   for (let ph = 1; ph <= 3; ph++) eq(bossCfg(ph).boss, true);
 });
 
@@ -39,7 +39,7 @@ test('boss: emptying a phase gives a breather back at the start distance with a 
   const r = headless();
   const a = bossFight(r);
   const st = r.st;
-  eq([a.life, a.armour], [40, 0]);
+  eq([a.life, a.armour], [BOSS_PHASES[0].life, 0]);
   a.life = 0;
   step(r, 3);
   eq(a.state, 'breather');
@@ -47,10 +47,10 @@ test('boss: emptying a phase gives a breather back at the start distance with a 
   step(r, 178);
   eq(a.state, 'fight');
   eq(st.boss.phase, 2);
-  eq([a.life, a.maxLife, a.armour, a.gap >= APPLE_START_GAP - 10], [40, 40, 25, true]);
+  eq([a.life, a.maxLife, a.armour, a.gap >= APPLE_START_GAP - 10], [BOSS_PHASES[1].life, BOSS_PHASES[1].life, BOSS_PHASES[1].armour, true]);
   a.armour = 0; a.life = 0;
   step(r, 182);
-  eq([st.boss.phase, a.life, a.state], [3, 50, 'fight']);
+  eq([st.boss.phase, a.life, a.state], [3, BOSS_PHASES[2].life, 'fight']);
 });
 
 test('boss: beating phase 3 crashes the carpet and wins the run: +5000 and champion', () => {
