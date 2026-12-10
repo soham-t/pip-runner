@@ -18,6 +18,13 @@ test('fights: Apple comes better prepared level by level', () => {
   eq([12, 13].map((n) => A(n).mixed), [false, true]);
   eq([16, 17].map((n) => A(n).warn), [30, 22]);
   eq(A(1).lifeCap, 50);
+  eq([A(1).atk, A(5).atk, A(20).atk], [[150, 210], [150, 210], [70, 100]], 'attack interval');
+  for (let n = 6; n <= 20; n++) {
+    assert(A(n).atk[0] <= A(n - 1).atk[0] && A(n).atk[1] <= A(n - 1).atk[1], `attacks never slow down (level ${n})`);
+  }
+  eq([1, 10, 11, 20].map((n) => A(n).blobSpeed), [7, 7, 7.2, 9], 'blob speed');
+  eq([16, 17].map((n) => A(n).burst), [2, 3], 'triple bursts from level 17');
+  eq([17, 18].map((n) => A(n).bottles2), [0, 0.3], 'double bottles from level 18');
 });
 
 test('fights: each level has one fight 225-300 m into it', () => {

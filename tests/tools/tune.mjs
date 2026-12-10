@@ -27,9 +27,11 @@ if (what === 'course' || what === 'all') {
 if (what === 'fights' || what === 'all') {
   for (let n = 1; n <= 20; n++) {
     const good = [1, 2, 3, 4, 5].map((s) => playFight(n, s));
+    const noUp = [1, 2, 3, 4, 5].map((s) => playFight(n, s, { capsules: false }));
     const half = [1, 2, 3, 4, 5].map((s) => playFight(n, s, { fireShare: 0.5 }));
     const closest = Math.min(...good.map((g) => (g.won ? g.closest : -1)));
-    console.log(`L${String(n).padStart(2)}  good closest ${String(Math.round(closest)).padStart(4)} px   half-fire lost ${half.filter((h) => !h.won).length}/5`);
+    const lost = (runs) => runs.filter((x) => !x.won).length;
+    console.log(`L${String(n).padStart(2)}  good closest ${String(Math.round(closest)).padStart(4)} px (tier ${Math.max(...good.map((g) => g.tier))})   no-upgrade lost ${lost(noUp)}/5   half-fire lost ${lost(half)}/5`);
   }
   const boss = [1, 2, 3].map(playBoss);
   console.log(`boss good closest ${Math.min(...boss.map((b) => (b.won ? Math.round(b.closest) : -1)))} px`);
