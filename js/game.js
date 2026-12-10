@@ -1,7 +1,7 @@
 import * as C from './constants.js';
 import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond } from './world.js';
-import { groundTopAt, faceHit } from './terrain.js';
+import { groundTopAt, faceHit, bobFloats } from './terrain.js';
 import { createApple, appleUpdate, appleBox, appleHit, nextFightTarget } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32 } from './rng.js';
@@ -122,8 +122,10 @@ export function createGame(ctx, input, { onGameOver }) {
     pushFromFaces();
     if (s.phase !== 'run') return;
     const left = s.scrollX + p.x;
+    bobFloats(w, s.clock, p, left);
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     if (p.y > C.H) {
+      liquidFx(gapAt(w, left + p.w / 2));
       loseLife(true);
       if (s.phase !== 'run') return;
       respawn();
@@ -246,6 +248,13 @@ export function createGame(ctx, input, { onGameOver }) {
     p.vy = 0;
     p.onGround = true;
     if (s.apple && s.apple.state === 'fight') s.apple.gap = C.APPLE_START_GAP;
+  }
+
+  function liquidFx(g) {
+    if (!g || !g.kind || g.kind === 'pit') return;
+    const water = g.kind === 'water';
+    burst({ x: s.pip.x, y: C.GROUND_Y - 20, w: s.pip.w, h: 20 }, water ? '#7fd3ff' : '#ff8a1a');
+    (water ? sfx.splash : sfx.sizzle)();
   }
 
   function collideObstacles() {
@@ -439,7 +448,9 @@ export function createGame(ctx, input, { onGameOver }) {
     if (s.phase === 'intro') { drawIntro(); return; }
     const onScreen = (x, w) => x + w > -40 && x < C.W + 40;
     for (const p of s.world.platforms) {
-      if (onScreen(p.x - sx, p.w)) art.drawPlatform(ctx, { x: p.x - sx, y: p.y, w: p.w, h: p.h });
+      if (!onScreen(p.x - sx, p.w)) continue;
+      const box = { x: p.x - sx, y: p.y, w: p.w, h: p.h };
+      if (p.kind) art.drawFloat(ctx, box, p.kind); else art.drawPlatform(ctx, box);
     }
     for (const c of s.world.coins) {
       if (!c.taken && onScreen(c.x - sx, 0)) art.drawCoin(ctx, c.x - sx, c.y, s.clock + c.x * 0.05);
@@ -448,7 +459,7 @@ export function createGame(ctx, input, { onGameOver }) {
       if (!o.alive || !onScreen(o.x - sx, o.w)) continue;
       const b = { x: o.x - sx, y: o.y, w: o.w, h: o.h };
       if (o.type === 'spikes') art.drawSpikes(ctx, b);
-      else if (o.type === 'barrel') art.drawBarrel(ctx, b, o.rot);
+      else if (o.type === 'barrel') art.drawBarrel(ctx, b, o.rot, o.skin);
       else if (o.type === 'wall') art.drawWall(ctx, b);
       else art.drawGrumble(ctx, b, s.clock);
     }

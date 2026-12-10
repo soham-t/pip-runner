@@ -281,6 +281,14 @@ function brick(ctx, pal, a, b, top, scrollX) {
 function drawHole(ctx, kind, a, b, t) {
   const left = Math.max(a, 0);
   const right = Math.min(b, W);
+  if (kind === 'water' || kind === 'lava') {
+    const top = GROUND_Y + 12;
+    ctx.fillStyle = kind === 'water' ? '#2f86c6' : '#ff5a1a';
+    ctx.fillRect(left, top, right - left, H - top);
+    ctx.fillStyle = kind === 'water' ? 'rgba(255,255,255,0.55)' : '#ffd23f';
+    for (let x = left - ((t * 1.5) % 30); x < right; x += 30) ctx.fillRect(Math.max(x, left), top, 12, 3);
+    return;
+  }
   const g = ctx.createLinearGradient(0, GROUND_Y, 0, H);
   g.addColorStop(0, '#24324a');
   g.addColorStop(1, '#0b1020');

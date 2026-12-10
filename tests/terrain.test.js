@@ -1,9 +1,10 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
-import { GROUND_Y, PIP_X, PIP_W } from '../js/constants.js';
-import { levelSpec, levelAtX } from '../js/levels.js';
-import { createWorld, generateUntil, hazardSpacing, supportsAt, FULL_JUMP } from '../js/world.js';
-import { groundTopAt, faceHit, stepBlocks, STEP_MAX_TOTAL } from '../js/terrain.js';
+import { GROUND_Y, PIP_X, PIP_W, PIP_H } from '../js/constants.js';
+import { levelSpec, levelAtX, GATE_PX } from '../js/levels.js';
+import { createWorld, generateUntil, hazardSpacing, supportsAt, maxGapWidth, FULL_JUMP } from '../js/world.js';
+import { createBody, stepBody } from '../js/physics.js';
+import { groundTopAt, faceHit, stepBlocks, STEP_MAX_TOTAL, poolLayout, bobFloats, FLOAT_TOP, FLOAT_BOB } from '../js/terrain.js';
 import { headless, step } from './headless.js';
 
 const leveled = (seed, until) => {
@@ -130,4 +131,94 @@ test('terrain: a jump clears a 90 px face and lands on top', () => {
   r.input.release('jump');
   eq(r.st.pip.y + r.st.pip.h, GROUND_Y - 90);
   assert(r.st.pip.x === PIP_X, 'not pushed back');
+});
+
+test('terrain: water pools from level 13, lava from 17, none before', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const w = leveled(seed, 21 * 50000);
+    for (const g of w.gaps) {
+      const n = levelAtX(g.x);
+      if (g.kind === 'water') assert(n >= 13 && n <= 16, `seed ${seed}: water in level ${n}`);
+      if (g.kind === 'lava') assert(n >= 17, `seed ${seed}: lava in level ${n}`);
+    }
+    assert(w.gaps.some((g) => g.kind === 'water') && w.gaps.some((g) => g.kind === 'lava'), `seed ${seed}: both kinds appear`);
+  }
+});
+
+test('terrain: pools are wider than a jump but every hop is within a jump', () => {
+  for (let seed = 1; seed <= 5; seed++) {
+    const w = leveled(seed, 21 * 50000);
+    for (const pool of w.gaps.filter((g) => g.kind === 'water' || g.kind === 'lava')) {
+      const hopMax = maxGapWidth(levelSpec(levelAtX(pool.x)).speed);
+      assert(pool.w <= 2.5 * hopMax + 1e-6, `seed ${seed}: pool ${Math.round(pool.w)} wide`);
+      const feet = w.platforms.filter((p) => p.pool === pool).sort((a, b) => a.x - b.x);
+      assert(feet.length >= 1, 'at least one foothold');
+      let edge = pool.x;
+      for (const f of feet) { assert(f.x - edge <= hopMax + 1e-6, `seed ${seed}: hop of ${Math.round(f.x - edge)}`); edge = f.x + f.w; }
+      assert(pool.x + pool.w - edge <= hopMax + 1e-6, `seed ${seed}: last hop ${Math.round(pool.x + pool.w - edge)}`);
+    }
+  }
+});
+
+test('terrain: floats match the world: logs and pads, piers and crates, stones', () => {
+  const w = leveled(2, 21 * 50000);
+  const kindsIn = (lo, hi) => new Set(w.platforms.filter((p) => p.pool && levelAtX(p.x) >= lo && levelAtX(p.x) <= hi).map((p) => p.kind));
+  for (const k of kindsIn(13, 14)) assert(['log', 'pad'].includes(k), `River Delta float ${k}`);
+  for (const k of kindsIn(15, 16)) assert(['pier', 'crate'].includes(k), `Docks float ${k}`);
+  for (const k of kindsIn(17, 20)) eq(k, 'stone');
+  for (const p of w.platforms.filter((q) => q.pool)) eq(p.bob, ['log', 'pad', 'crate'].includes(p.kind), p.kind);
+});
+
+test('terrain: poolLayout never goes over its width cap', () => {
+  const rng = mulberry32(8);
+  for (let i = 0; i < 300; i++) {
+    const hop = 180 + rng() * 140;
+    const { w, floats } = poolLayout(rng, 0, ['pier', 'crate'], hop, 2.5 * hop);
+    assert(w <= 2.5 * hop && floats.length >= 1, `width ${w} for hop ${hop}`);
+  }
+});
+
+test('terrain: Pip standing on a bobbing log rides it up and down without falling through', () => {
+  const w = createWorld(mulberry32(1));
+  const log = { x: 1000, y: FLOAT_TOP, w: 80, h: 16, kind: 'log', bob: true, baseY: FLOAT_TOP, phase: 0 };
+  w.platforms.push(log);
+  w.gaps.push({ x: 900, w: 300, kind: 'water' });
+  const body = createBody(0, FLOAT_TOP - PIP_H, PIP_W, PIP_H);
+  const left = 1020;
+  let lowest = Infinity; let highest = -Infinity;
+  for (let clock = 0; clock < 400; clock++) {
+    bobFloats(w, clock, body, left);
+    stepBody(body, false, supportsAt(w, left, left + PIP_W));
+    assert(body.onGround, `fell off at frame ${clock}`);
+    eq(Math.round((body.y + body.h) * 1000), Math.round(log.y * 1000), `frame ${clock}`);
+    lowest = Math.min(lowest, log.y); highest = Math.max(highest, log.y);
+  }
+  assert(highest - lowest > 2 * FLOAT_BOB - 0.5, 'the log really bobs +/-6 px');
+});
+
+test('terrain: falling into a pool costs a life and respawns Pip past it', () => {
+  const r = headless();
+  r.game.debug.jumpTo(13, 100);
+  const st = r.st;
+  const x = st.scrollX + st.pip.x + st.pip.w + 10;
+  st.world.gaps.push({ x, w: 400, kind: 'water' });
+  st.world.nextX = x + 3000;
+  const lives = st.lives;
+  step(r, 120);
+  eq(st.lives, lives - 1);
+  assert(st.scrollX + st.pip.x > x + 400, 'respawned past the pool');
+  eq(st.pip.y + st.pip.h, GROUND_Y);
+});
+
+// Review focus 1: gates are flat, so a level change never happens over a pool or on a float.
+test('terrain: no pool or float ever touches a level gate (so a level change never drops Pip)', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const w = leveled(seed, 21 * 50000);
+    for (let n = 13; n <= 20; n++) {
+      const m = (n - 1) * 50000;
+      for (const o of [...w.gaps, ...w.platforms]) {
+        assert(o.x + o.w <= m - GATE_PX / 2 || o.x >= m + GATE_PX / 2, `seed ${seed}: ${o.kind ?? 'platform'} at ${Math.round(o.x)} inside gate ${m}`);
+      }
+    }
+  }
 });

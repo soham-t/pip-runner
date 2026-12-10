@@ -64,3 +64,10 @@ test('physics: punch box sits just in front of the body', () => {
   const p = punchBox(b);
   eq(p.x, 136); eq(p.w, PUNCH_REACH); assert(p.y > b.y && p.y + p.h < b.y + b.h);
 });
+
+test('physics: a surface that rises into falling feet by up to 1 px still catches them', () => {
+  const b = createBody(0, 400 - PIP_H + 0.8, 36, PIP_H); // feet 0.8 px below the surface top
+  b.vy = 2; b.onGround = false;
+  stepBody(b, false, [400]);
+  assert(b.onGround && b.y + b.h === 400, 'landed on top');
+});

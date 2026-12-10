@@ -59,3 +59,12 @@ test('themes: raised steps are painted in the ground colours', () => {
   assert(ctx.getImageData(400, GROUND_Y - 60, 1, 1).data[3] === 255, 'step body painted');
   assert(ctx.getImageData(100, GROUND_Y - 60, 1, 1).data[3] === 0, 'nothing painted above flat ground');
 });
+
+test('themes: water and lava pools are drawn as liquid, not as dark pits', () => {
+  const ctx = canvas();
+  drawTerrain(ctx, { ...emptyWorld, gaps: [{ x: 100, w: 200, kind: 'water' }, { x: 500, w: 200, kind: 'lava' }] }, 0, 6, 0);
+  const water = ctx.getImageData(200, GROUND_Y + 40, 1, 1).data;
+  const lava = ctx.getImageData(600, GROUND_Y + 40, 1, 1).data;
+  assert(water[2] > 150 && water[2] > water[0], `water should be blue, got ${water}`);
+  assert(lava[0] > 200 && lava[0] > lava[2], `lava should be red-orange, got ${lava}`);
+});

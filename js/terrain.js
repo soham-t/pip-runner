@@ -1,7 +1,7 @@
 // Ground that isn't flat: raised steps (and, from Task 4, water and lava pools crossed on floats).
 // Pure geometry and generation helpers; world.js decides where things go.
 import { GROUND_Y } from './constants.js';
-import { randRange } from './rng.js';
+import { randInt, randRange } from './rng.js';
 
 export const STEP_MAX_TOTAL = 150; // the ground is never higher than GROUND_Y − 150
 
@@ -33,4 +33,45 @@ export function stepBlocks(rng, x0, cap, minLen) {
     }
   }
   return blocks;
+}
+
+export const FLOAT_TOP = GROUND_Y - 8; // floats sit just above the water line
+export const FLOAT_BOB = 6;
+const FLOAT_SIZE = { log: [70, 90], pad: [50, 60], pier: [100, 130], crate: [48, 56], stone: [50, 60] };
+export const BOBBING = new Set(['log', 'pad', 'crate']);
+
+// Footholds across a pool: bank, float, ..., bank. Every hop is at most 0.85 x hopMax.
+export function poolLayout(rng, x0, floatKinds, hopMax, maxWidth) {
+  const hop = () => hopMax * randRange(rng, 0.5, 0.85);
+  const target = maxWidth * randRange(rng, 0.65, 1);
+  const floats = [];
+  const ends = [x0];
+  do {
+    const kind = floatKinds[randInt(rng, 0, floatKinds.length - 1)];
+    const [lo, hi] = FLOAT_SIZE[kind];
+    const fx = ends[ends.length - 1] + hop();
+    const fw = randInt(rng, lo, hi);
+    floats.push({ x: fx, w: fw, kind });
+    ends.push(fx + fw);
+  } while (ends[ends.length - 1] - x0 + hopMax < target);
+  let w;
+  for (;;) {
+    w = ends[ends.length - 1] - x0 + hop();
+    if (w <= maxWidth || floats.length === 1) break;
+    floats.pop();
+    ends.pop();
+  }
+  return { w, floats };
+}
+
+// Logs, pads and crates bob +/- FLOAT_BOB. A body standing on one moves with it.
+export function bobFloats(world, clock, body, bodyLeft) {
+  for (const f of world.platforms) {
+    if (!f.bob) continue;
+    const ny = f.baseY + FLOAT_BOB * Math.sin(clock * 0.05 + f.phase);
+    const riding = body && body.onGround && Math.abs(body.y + body.h - f.y) < 0.5
+      && bodyLeft + body.w > f.x && bodyLeft < f.x + f.w;
+    if (riding) body.y += ny - f.y;
+    f.y = ny;
+  }
 }

@@ -18,6 +18,8 @@ export function startJump(body) {
   return true;
 }
 
+export const LAND_SLOP = 1; // px: a surface that rose into falling feet this frame still catches them
+
 // supports: y of every surface top under the body this frame (ground and/or platforms).
 // Surfaces are one-way: you land on them only while falling from above.
 export function stepBody(body, jumpHeld, supports) {
@@ -34,7 +36,7 @@ export function stepBody(body, jumpHeld, supports) {
     const bottom = body.y + body.h;
     const tops = [...supports].sort((a, b) => a - b);
     for (const top of tops) {
-      if (prevBottom <= top + 0.001 && bottom >= top) {
+      if (prevBottom <= top + LAND_SLOP && bottom >= top) {
         body.y = top - body.h;
         body.vy = 0;
         body.onGround = true;

@@ -273,16 +273,27 @@ export function drawSpikes(ctx, b) {
   }
 }
 
-export function drawBarrel(ctx, b, rot) {
+export function drawBarrel(ctx, b, rot, skin = 'barrel') {
   const r = b.w / 2;
   ctx.save();
   ctx.translate(b.x + r, b.y + r);
   ctx.rotate(rot);
-  ctx.fillStyle = '#a0632d';
-  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#5c3714'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
+  if (skin === 'snowball') {
+    ctx.fillStyle = '#f4f8ff';
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#a9c3d9'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#d6e4f2'; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.2, r * 0.25, 0, Math.PI * 2); ctx.fill();
+  } else if (skin === 'crate') {
+    ctx.fillStyle = '#c9934a'; ctx.fillRect(-r, -r, 2 * r, 2 * r);
+    ctx.strokeStyle = '#7a5520'; ctx.lineWidth = 3; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
+    ctx.beginPath(); ctx.moveTo(-r, -r); ctx.lineTo(r, r); ctx.moveTo(r, -r); ctx.lineTo(-r, r); ctx.stroke();
+  } else {
+    ctx.fillStyle = '#a0632d';
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#5c3714'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -347,6 +358,22 @@ export function drawPlatform(ctx, b) {
   ctx.fillStyle = '#9c4527';
   for (let x = b.x; x < b.x + b.w; x += 32) ctx.fillRect(x, b.y, 2, b.h);
   ctx.fillRect(b.x, b.y + b.h - 2, b.w, 2);
+}
+
+const FLOAT_COLORS = {
+  log: ['#8b5a2b', '#5c3a1a'], pad: ['#3fae3a', '#2a7a26'], pier: ['#a07a4a', '#6a4e30'],
+  crate: ['#c9934a', '#7a5520'], stone: ['#6a6a72', '#3a3a40'],
+};
+
+export function drawFloat(ctx, b, kind) {
+  const [fill, edge] = FLOAT_COLORS[kind] ?? FLOAT_COLORS.stone;
+  if (kind === 'pier') { ctx.fillStyle = edge; ctx.fillRect(b.x + 8, b.y + b.h, 8, 50); ctx.fillRect(b.x + b.w - 16, b.y + b.h, 8, 50); }
+  ctx.fillStyle = fill;
+  rr(ctx, b.x, b.y, b.w, b.h, kind === 'log' || kind === 'pad' ? b.h / 2 : 3);
+  ctx.fill();
+  ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke();
+  if (kind === 'log') { ctx.fillStyle = edge; ctx.beginPath(); ctx.arc(b.x + b.w - 8, b.y + b.h / 2, 4, 0, Math.PI * 2); ctx.fill(); }
+  if (kind === 'crate') { ctx.beginPath(); ctx.moveTo(b.x + 3, b.y + 3); ctx.lineTo(b.x + b.w - 3, b.y + b.h - 3); ctx.stroke(); }
 }
 
 export function drawCoin(ctx, x, y, t) {

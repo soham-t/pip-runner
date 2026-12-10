@@ -4,7 +4,7 @@ import {
 } from './constants.js';
 import { jumpProfile } from './physics.js';
 import { randRange, randInt } from './rng.js';
-import { stepBlocks } from './terrain.js';
+import { stepBlocks, poolLayout, FLOAT_TOP, BOBBING } from './terrain.js';
 import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX } from './levels.js';
 
 export const FULL_JUMP = jumpProfile(true);
@@ -72,8 +72,9 @@ function addSegment(world, g) {
     else addCoinRun(world);
     return;
   }
-  if (g.lv) { // leveled worlds roll once more for the world's own features (pools join in Task 4)
+  if (g.lv) { // leveled worlds roll once more for the world's own features
     const f = world.rng();
+    if (g.lv.pool && f < 0.15 && addPool(world, g)) return;
     if (g.lv.stepCap && f >= 0.15 && f < 0.35 && addSteps(world, g)) return;
     if (g.lv.platformBoost && f >= 0.35 && f < 0.45) { addPlatform(world, g); return; }
   }
@@ -117,6 +118,24 @@ function addSteps(world, g) {
     for (let i = 0; i < 4; i++) world.coins.push({ x: q.x + q.w / 2 - 60 + i * 40, y: GROUND_Y - q.h - 30, taken: false });
   }
   after(world, end, g);
+  return true;
+}
+
+// A pool wider than a jump, crossed on floats; falling in works like a pit.
+function addPool(world, g) {
+  const hopMax = maxGapWidth(g.widthSpeed);
+  const { w, floats } = poolLayout(world.rng, world.nextX, g.lv.floatKinds, hopMax, 2.5 * hopMax);
+  if (w > g.room) return false;
+  const pool = { x: world.nextX, w, kind: g.lv.pool };
+  world.gaps.push(pool);
+  for (const f of floats) {
+    world.platforms.push({
+      x: f.x, y: FLOAT_TOP, w: f.w, h: PLATFORM_H, kind: f.kind,
+      bob: BOBBING.has(f.kind), baseY: FLOAT_TOP, phase: world.rng() * Math.PI * 2, pool,
+    });
+    world.coins.push({ x: f.x + f.w / 2, y: FLOAT_TOP - 30, taken: false });
+  }
+  after(world, pool.x + w, g);
   return true;
 }
 
