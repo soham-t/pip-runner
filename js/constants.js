@@ -1,0 +1,54 @@
+// Pip Runner tuning. Units: px and frames (1 frame = 1/60 s) unless named _MS.
+export const W = 960;
+export const H = 540;
+export const GROUND_Y = 460;
+export const PX_PER_M = 50;
+export const FRAME_MS = 1000 / 60;
+
+export const GRAVITY = 0.6;
+export const JUMP_V = -10.5;
+export const JUMP_HOLD_GRAVITY = 0.3;
+export const MAX_JUMP_HOLD_FRAMES = 12;
+export const MAX_FALL = 14;
+
+export const SPEED_START = 4;
+export const SPEED_MAX = 10;
+export const SPEED_STEP = 0.1;
+export const SPEED_STEP_M = 50;
+
+export const PIP_X = 180;
+export const PIP_W = 36;
+export const PIP_H = 56;
+
+export const PUNCH_ACTIVE_MS = 250;
+export const PUNCH_COOLDOWN_MS = 400;
+export const PUNCH_REACH = 34;
+
+export const LIVES = 3;
+export const INVULN_MS = 1500;
+
+export const SHOT_COOLDOWN_MS = 180;
+export const SHOT_HOLD_COOLDOWN_MS = 360; // holding the button fires at half rate; tapping is faster
+export const BULLET_SPEED = 14;
+
+export const APPLE_W = 44;
+export const APPLE_H = 80;
+export const APPLE_START_GAP = 600;
+export const APPLE_PUSHBACK = 40;
+export const APPLE_CREEP_BASE = 1.0;  // px/frame at fight start
+export const APPLE_CREEP_RAMP = 0.04; // px/frame added per second of fight
+
+export const WALL_W = 64;
+export const WALL_H = 170;
+export const GRUMBLE_W = 56;
+export const GRUMBLE_H = 160;
+export const SPIKE_W = 60;
+export const SPIKE_H = 30;
+export const BARREL_R = 22;
+export const BARREL_ROLL = 1.5;
+export const PLATFORM_Y = GROUND_Y - 110;
+export const PLATFORM_H = 16;
+export const COIN_R = 10;
+export const REACT_FRAMES = 40;
+
+export const POINTS = { coin: 10, punch: 25, banknote: 5, fight: 100 };

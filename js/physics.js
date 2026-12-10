@@ -1,0 +1,66 @@
+import {
+  GRAVITY, JUMP_V, JUMP_HOLD_GRAVITY, MAX_JUMP_HOLD_FRAMES, MAX_FALL, GROUND_Y, PUNCH_REACH,
+} from './constants.js';
+
+export function aabb(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+export function createBody(x, y, w, h) {
+  return { x, y, w, h, vy: 0, onGround: true, holdFrames: 0 };
+}
+
+export function startJump(body) {
+  if (!body.onGround) return false;
+  body.vy = JUMP_V;
+  body.onGround = false;
+  body.holdFrames = 0;
+  return true;
+}
+
+// supports: y of every surface top under the body this frame (ground and/or platforms).
+// Surfaces are one-way: you land on them only while falling from above.
+export function stepBody(body, jumpHeld, supports) {
+  let g = GRAVITY;
+  if (body.vy < 0 && jumpHeld && body.holdFrames < MAX_JUMP_HOLD_FRAMES) {
+    g = JUMP_HOLD_GRAVITY;
+    body.holdFrames++;
+  }
+  const prevBottom = body.y + body.h;
+  body.vy = Math.min(body.vy + g, MAX_FALL);
+  body.y += body.vy;
+  body.onGround = false;
+  if (body.vy >= 0) {
+    const bottom = body.y + body.h;
+    const tops = [...supports].sort((a, b) => a - b);
+    for (const top of tops) {
+      if (prevBottom <= top + 0.001 && bottom >= top) {
+        body.y = top - body.h;
+        body.vy = 0;
+        body.onGround = true;
+        break;
+      }
+    }
+  }
+}
+
+export function punchBox(body) {
+  return { x: body.x + body.w, y: body.y + 8, w: PUNCH_REACH, h: body.h - 16 };
+}
+
+// Simulates one jump from flat ground. path[i] = feet height above ground after frame i+1.
+export function jumpProfile(held) {
+  const b = createBody(0, GROUND_Y - 10, 10, 10);
+  startJump(b);
+  let frames = 0;
+  let maxHeight = 0;
+  const path = [];
+  do {
+    stepBody(b, held, [GROUND_Y]);
+    frames++;
+    const h = GROUND_Y - (b.y + b.h);
+    maxHeight = Math.max(maxHeight, h);
+    path.push(h);
+  } while (!b.onGround && frames < 300);
+  return { maxHeight, airFrames: frames, path };
+}
