@@ -54,19 +54,30 @@ test('cap: it slides ahead at 4 px a frame and knocks out Grumbles and barrels, 
   eq([g.alive, b.alive, st.punched - n], [false, false, 2]);
 });
 
-test('cap: a wall or spikes break it; a pit swallows it; flyers are unaffected', () => {
+test('cap: a wall or spikes break it; a pit swallows it', () => {
   const { r, st } = setUp();
   st.caps.push(createCap(grumble(st.scrollX + 900)));
   const wall = { type: 'wall', x: st.caps[0].x + 100, y: GROUND_Y - WALL_H, w: WALL_W, h: WALL_H, alive: true, hitPip: false, punchable: true };
-  const bird = makeFlyer('bird', st.caps[0].x + 40, st.speed, true);
-  st.world.obstacles.push(wall, bird);
+  st.world.obstacles.push(wall);
   live(r, 40);
-  eq([st.caps.length, wall.alive, bird.alive], [0, true, true]);
+  eq([st.caps.length, wall.alive], [0, true]);
   st.caps.push(createCap(grumble(st.scrollX + 900)));
   st.world.gaps.push({ x: st.caps[0].x + 80, w: 120, kind: 'pit' });
   live(r, 40);
   eq(st.caps.length, 0);
   assert(!st.world.platforms.some((p) => p.kind === 'cap'), 'no float in a pit');
+});
+
+test('cap: it slides through a flyer in its path and still knocks out the Grumble beyond', () => {
+  const { r, st } = setUp();
+  st.caps.push(createCap(grumble(st.scrollX + 900)));
+  const cap = st.caps[0];
+  const bat = makeFlyer('bat', cap.x + 60, st.speed, true); // hover: it stays where it is laid
+  const g = grumble(cap.x + 200);
+  st.world.obstacles.push(bat, g);
+  assert(bat.y < cap.y + cap.h && bat.y + bat.h > cap.y, `the bat (${bat.y}-${bat.y + bat.h}) is in the cap's height (${cap.y}-${cap.y + cap.h})`);
+  live(r, 60);
+  eq([bat.alive, g.alive, st.caps.length], [true, false, 1], 'the bat is untouched, the Grumble is out, the cap slides on');
 });
 
 test('cap: at a pool it floats in the first stretch of water, as a stepping stone; a second cap sinks', () => {
