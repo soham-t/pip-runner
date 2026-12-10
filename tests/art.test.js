@@ -1,0 +1,60 @@
+import { test, assert } from './harness.js';
+import * as art from '../js/art.js';
+
+function canvas() {
+  const c = document.createElement('canvas');
+  c.width = 960; c.height = 540;
+  return c.getContext('2d');
+}
+function painted(ctx, x, y, w, h) {
+  const d = ctx.getImageData(x, y, w, h).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return true;
+  return false;
+}
+
+test('art: every sprite paints pixels where it is drawn', () => {
+  const ctx = canvas();
+  const pip = { x: 100, y: 100, w: 36, h: 56 };
+  const cases = [
+    ['pip run', (c) => art.drawPip(c, pip, { pose: 'run', t: 0 })],
+    ['pip idle', (c) => art.drawPip(c, pip, { pose: 'idle', t: 0 })],
+    ['pip jump', (c) => art.drawPip(c, pip, { pose: 'jump', t: 0 })],
+    ['pip punch', (c) => art.drawPip(c, pip, { pose: 'punch', t: 0 })],
+    ['pip gun', (c) => art.drawPip(c, pip, { pose: 'gun', t: 0 })],
+    ['pip poisoned', (c) => art.drawPip(c, pip, { pose: 'poisoned', t: 0 })],
+    ['apple', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'left', t: 0, raised: true })],
+    ['apple fleeing', (c) => art.drawApple(c, { x: 100, y: 100, w: 44, h: 80 }, { facing: 'right', t: 3 })],
+    ['spikes', (c) => art.drawSpikes(c, { x: 100, y: 100, w: 60, h: 30 })],
+    ['barrel', (c) => art.drawBarrel(c, { x: 100, y: 100, w: 44, h: 44 }, 0.5)],
+    ['wall', (c) => art.drawWall(c, { x: 100, y: 100, w: 64, h: 170 })],
+    ['grumble', (c) => art.drawGrumble(c, { x: 100, y: 100, w: 56, h: 160 }, 3)],
+    ['platform', (c) => art.drawPlatform(c, { x: 100, y: 100, w: 120, h: 16 })],
+    ['coin', (c) => art.drawCoin(c, 120, 120, 0)],
+    ['banknote', (c) => art.drawBanknote(c, 120, 120, 0)],
+    ['bullet', (c) => art.drawBullet(c, { x: 110, y: 110, w: 12, h: 5 })],
+    ['briefcase', (c) => art.drawBriefcase(c, 110, 110)],
+    ['bottle', (c) => art.drawBottle(c, 110, 110)],
+  ];
+  for (const [name, draw] of cases) {
+    ctx.clearRect(0, 0, 960, 540);
+    draw(ctx);
+    assert(painted(ctx, 80, 80, 160, 200), `${name} drew nothing`);
+  }
+});
+
+test('art: background, ground with a visible gap, and HUD all draw', () => {
+  const ctx = canvas();
+  art.drawBackground(ctx, 1234, 10);
+  art.drawGround(ctx, 1000, [{ x: 1300, w: 100 }]);
+  const gapPx = ctx.getImageData(350, 500, 1, 1).data.join();
+  const groundPx = ctx.getImageData(100, 500, 1, 1).data.join();
+  assert(gapPx !== groundPx, 'gap should look different from ground');
+  art.drawHud(ctx, { score: 1234, coins: 12, lives: 2, distanceM: 345.6 });
+  art.drawDangerBar(ctx, 0.5);
+  art.drawBanner(ctx, 'APPLE IS BACK!', 30);
+  art.drawSpeech(ctx, 200, 200, 'Stop, thief!');
+  art.drawHint(ctx, 'Press any key');
+  art.drawParticles(ctx, [{ x: 10, y: 10, size: 4, color: '#f00', life: 5, maxLife: 10 }]);
+  art.drawPaused(ctx);
+  assert(painted(ctx, 0, 0, 960, 540));
+});

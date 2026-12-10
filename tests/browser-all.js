@@ -1,1 +1,2 @@
 // Browser-only tests (need document/canvas) are imported here.
+import './art.test.js';

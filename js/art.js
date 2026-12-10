@@ -1,0 +1,430 @@
+import { W, H, GROUND_Y, COIN_R } from './constants.js';
+
+// ---------- pixel sprites (12 columns, drawn at 4 px per pixel) ----------
+const PIP_PAL = {
+  T: '#14a3a8', t: '#0b6e72', S: '#f4c39a', B: '#6b3a1e', K: '#1b1b1b',
+  W: '#fff7e6', O: '#f28c28', Y: '#ffd23f', N: '#5a3418',
+};
+const PIP_GREEN = { ...PIP_PAL, S: '#9be36b', W: '#d9f7c4' };
+const PIP_HEAD = [
+  '...TTTTT....',
+  '..TTTTTTTTT.',
+  '..BBSSKSS...',
+  '.BSBSSSSSSS.',
+  '.BSSSSSSSSS.',
+  '..BSSSBBBBBB',
+  '...SSSSSS...',
+];
+const PIP_TORSO = [
+  '...WWOWWO...',
+  '..WWWOOOWWW.',
+  '.SSWOYOOYOSS',
+  '.SSOOOOOOOSS',
+  '...OOOOOOO..',
+];
+const PIP_TORSO_JUMP = [
+  '.S.WWOWWO...',
+  '.SWWWOOOWWW.',
+  '..WWOYOOYOSS',
+  '..WOOOOOOOSS',
+  '...OOOOOOO..',
+];
+const PIP_LEGS_A = ['...OOO.OOO..', '..OOO...OOO.', '.NNN.....NNN', 'NNNN....NNNN'];
+const PIP_LEGS_B = ['...OOOOOOO..', '....OOOOO...', '....NNNNN...', '...NNNNNN...'];
+
+const APPLE_PAL = {
+  G: '#3fae3a', H: '#22202a', R: '#d7263d', r: '#9e1b2c', K: '#111111', W: '#ffffff',
+  M: '#111111', C: '#3b2a4a', c: '#5a4170', P: '#4a4a55', N: '#1d1d1d',
+};
+const APPLE_ROWS = [
+  '.......GG...',
+  '....HHHGHH..',
+  '...HHHHHHHH.',
+  '.HHHHHHHHHHH',
+  '..RRRRRRRR..',
+  '.RKWRRKWRRR.',
+  '.RRRRRRRRRr.',
+  'MMMRRRRRRRr.',
+  '.MRKKKRRRrr.',
+  '..rRRRRRrr..',
+  '...CCCCCC...',
+  '..CCCcCCCC..',
+  '.CCCCcCCCCC.',
+  '.CCCCcCCCCC.',
+  '.CCCCcCCCCC.',
+  '..CCCcCCCC..',
+  '..CCCCCCCC..',
+  '...PP..PP...',
+  '...PP..PP...',
+  '..NNN.NNN...',
+];
+
+const cache = new Map();
+function sprite(key, rows, pal, s = 4) {
+  let c = cache.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = rows[0].length * s;
+  c.height = rows.length * s;
+  const g = c.getContext('2d');
+  rows.forEach((row, r) => {
+    [...row].forEach((ch, col) => {
+      if (!pal[ch]) return;
+      g.fillStyle = pal[ch];
+      g.fillRect(col * s, r * s, s, s);
+    });
+  });
+  cache.set(key, c);
+  return c;
+}
+
+function blit(ctx, img, x, y, flip = false) {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  if (!flip) { ctx.drawImage(img, rx, ry); return; }
+  ctx.save();
+  ctx.translate(rx + img.width, ry);
+  ctx.scale(-1, 1);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+function label(ctx, text, x, y, align = 'left', size = 22, color = '#ffffff') {
+  ctx.font = `bold ${size}px "Trebuchet MS", system-ui, sans-serif`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillText(text, x + 2, y + 2);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+// ---------- characters ----------
+export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false } = {}) {
+  if (flashing && Math.floor(t / 4) % 2 === 0) return;
+  const green = pose === 'poisoned';
+  const jumping = pose === 'jump';
+  const moving = pose === 'run' || pose === 'gun' || pose === 'punch';
+  let legs = PIP_LEGS_B;
+  if (jumping) legs = PIP_LEGS_A;
+  else if (moving && Math.floor(t / 8) % 2) legs = PIP_LEGS_A;
+  const key = `pip-${green ? 'g' : 'n'}-${jumping ? 'j' : 't'}-${legs === PIP_LEGS_A ? 'a' : 'b'}`;
+  const pal = green ? PIP_GREEN : PIP_PAL;
+  const img = sprite(key, [...PIP_HEAD, ...(jumping ? PIP_TORSO_JUMP : PIP_TORSO), ...legs], pal);
+  blit(ctx, img, box.x - 6, box.y + box.h - img.height);
+  const front = box.x + box.w;
+  if (pose === 'punch') {
+    ctx.fillStyle = pal.S;
+    ctx.fillRect(front - 4, box.y + 30, 18, 8);
+    ctx.fillStyle = '#ffffff';
+    rr(ctx, front + 12, box.y + 26, 18, 16, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#c9c9c9';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  if (pose === 'gun') {
+    ctx.fillStyle = '#4b5563'; ctx.fillRect(front - 6, box.y + 24, 24, 10);
+    ctx.fillStyle = '#9ca3af'; ctx.fillRect(front + 18, box.y + 26, 8, 5);
+    ctx.fillStyle = '#14a3a8'; ctx.fillRect(front - 2, box.y + 26, 10, 3);
+    ctx.fillStyle = '#374151'; ctx.fillRect(front - 2, box.y + 34, 6, 8);
+  }
+}
+
+export function drawApple(ctx, box, { facing = 'left', t = 0, raised = false, briefcase = true, bottle = true } = {}) {
+  const flip = facing === 'right';
+  const img = sprite('apple', APPLE_ROWS, APPLE_PAL);
+  const bob = Math.floor(t / 6) % 2;
+  const x = box.x - 2;
+  const y = box.y - bob;
+  blit(ctx, img, x, y, flip);
+  const front = flip ? x + img.width + 2 : x - 12;
+  const back = flip ? x - 20 : x + img.width - 6;
+  if (bottle) drawBottle(ctx, front, y + (raised ? 22 : 44));
+  if (briefcase) drawBriefcase(ctx, back, y + 52);
+}
+
+export function drawBottle(ctx, x, y) {
+  ctx.fillStyle = '#7c4a1e'; ctx.fillRect(x + 4, y - 4, 6, 4);
+  ctx.fillStyle = 'rgba(46, 204, 113, 0.92)';
+  ctx.fillRect(x + 4, y, 6, 6);
+  rr(ctx, x, y + 5, 14, 16, 4);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 4, y + 9, 6, 5);
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(x + 5, y + 10, 1, 1); ctx.fillRect(x + 8, y + 10, 1, 1); ctx.fillRect(x + 5, y + 13, 4, 1);
+}
+
+export function drawBriefcase(ctx, x, y) {
+  ctx.strokeStyle = '#3b2412';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y); ctx.lineTo(x + 8, y - 5); ctx.lineTo(x + 18, y - 5); ctx.lineTo(x + 18, y);
+  ctx.stroke();
+  ctx.fillStyle = '#7bd389'; ctx.fillRect(x + 2, y - 3, 8, 4); ctx.fillRect(x + 16, y - 4, 8, 4);
+  ctx.fillStyle = '#7a4a24'; rr(ctx, x, y, 26, 18, 3); ctx.fill();
+  ctx.fillStyle = '#f2c94c'; ctx.fillRect(x + 11, y + 6, 4, 4);
+}
+
+// ---------- obstacles and pickups ----------
+export function drawSpikes(ctx, b) {
+  const n = 3;
+  const sw = b.w / n;
+  for (let i = 0; i < n; i++) {
+    const x = b.x + i * sw;
+    ctx.fillStyle = '#9aa3ad';
+    ctx.beginPath(); ctx.moveTo(x, b.y + b.h); ctx.lineTo(x + sw / 2, b.y); ctx.lineTo(x + sw, b.y + b.h); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d5dbe1';
+    ctx.beginPath(); ctx.moveTo(x + sw / 2, b.y); ctx.lineTo(x + sw / 2 + 3, b.y + b.h); ctx.lineTo(x + sw / 2 - 2, b.y + b.h); ctx.closePath(); ctx.fill();
+  }
+}
+
+export function drawBarrel(ctx, b, rot) {
+  const r = b.w / 2;
+  ctx.save();
+  ctx.translate(b.x + r, b.y + r);
+  ctx.rotate(rot);
+  ctx.fillStyle = '#a0632d';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#5c3714'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.6, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
+  ctx.restore();
+}
+
+export function drawWall(ctx, b) {
+  ctx.fillStyle = '#b5552b';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = '#7a3417';
+  for (let row = 0, y = b.y; y < b.y + b.h; row++, y += 17) {
+    ctx.fillRect(b.x, y, b.w, 2);
+    for (let x = b.x + (row % 2 ? 16 : 0); x < b.x + b.w; x += 32) ctx.fillRect(x, y, 2, 17);
+  }
+  ctx.strokeStyle = '#2b1208';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w * 0.55, b.y + 6);
+  ctx.lineTo(b.x + b.w * 0.35, b.y + b.h * 0.3);
+  ctx.lineTo(b.x + b.w * 0.6, b.y + b.h * 0.5);
+  ctx.lineTo(b.x + b.w * 0.4, b.y + b.h * 0.75);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(b.x, b.y, 4, b.h);
+}
+
+export function drawGrumble(ctx, b, t) {
+  const cx = b.x + b.w / 2;
+  const step = Math.sin(t * 0.25) * 4;
+  ctx.fillStyle = '#4a2c17';
+  ctx.fillRect(cx - 18 + step, b.y + b.h - 18, 14, 18);
+  ctx.fillRect(cx + 4 - step, b.y + b.h - 18, 14, 18);
+  ctx.fillStyle = '#f3e2c0';
+  rr(ctx, cx - b.w * 0.36, b.y + 56, b.w * 0.72, b.h - 74, 10);
+  ctx.fill();
+  ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#f3e2c0';
+  ctx.fillRect(cx - b.w * 0.36 - 8, b.y + 96 + step, 10, 26);
+  ctx.fillRect(cx + b.w * 0.36 - 2, b.y + 96 - step, 10, 26);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 14, b.y + 72, 10, 10); ctx.fillRect(cx + 4, b.y + 72, 10, 10);
+  ctx.fillStyle = '#111111'; ctx.fillRect(cx - 12, b.y + 75, 5, 6); ctx.fillRect(cx + 6, b.y + 75, 5, 6);
+  ctx.strokeStyle = '#111111'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx - 16, b.y + 66); ctx.lineTo(cx - 3, b.y + 71);
+  ctx.moveTo(cx + 16, b.y + 66); ctx.lineTo(cx + 3, b.y + 71);
+  ctx.moveTo(cx - 8, b.y + 94); ctx.lineTo(cx + 8, b.y + 92);
+  ctx.stroke();
+  ctx.fillStyle = '#8e44ad';
+  ctx.beginPath(); ctx.ellipse(cx, b.y + 58, b.w / 2 + 10, 40, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#f5eefa';
+  for (const [dx, dy] of [[-16, 40], [6, 30], [18, 48], [-4, 50]]) {
+    ctx.beginPath(); ctx.arc(cx + dx, b.y + dy, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#9aa3ad';
+  for (let i = -2; i <= 2; i++) {
+    const sx = cx + i * 13;
+    const sy = b.y + 22 + Math.abs(i) * 6;
+    ctx.beginPath(); ctx.moveTo(sx - 5, sy); ctx.lineTo(sx, sy - 16); ctx.lineTo(sx + 5, sy); ctx.fill();
+  }
+}
+
+export function drawPlatform(ctx, b) {
+  ctx.fillStyle = '#c8643b'; ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = '#e88a55'; ctx.fillRect(b.x, b.y, b.w, 3);
+  ctx.fillStyle = '#9c4527';
+  for (let x = b.x; x < b.x + b.w; x += 32) ctx.fillRect(x, b.y, 2, b.h);
+  ctx.fillRect(b.x, b.y + b.h - 2, b.w, 2);
+}
+
+export function drawCoin(ctx, x, y, t) {
+  const w = Math.max(2, Math.abs(Math.cos(t * 0.08)) * COIN_R);
+  ctx.fillStyle = '#ffcc33';
+  ctx.beginPath(); ctx.ellipse(x, y, w, COIN_R, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#fff3b0'; ctx.fillRect(x - w * 0.3, y - COIN_R * 0.5, Math.max(1, w * 0.25), COIN_R);
+}
+
+export function drawBanknote(ctx, x, y, t) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.sin(t * 0.2) * 0.2);
+  ctx.fillStyle = '#6fcf97'; ctx.fillRect(-11, -6, 22, 12);
+  ctx.strokeStyle = '#2f855a'; ctx.lineWidth = 2; ctx.strokeRect(-11, -6, 22, 12);
+  ctx.fillStyle = '#1f5d3a'; ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('$', 0, 1);
+  ctx.restore();
+}
+
+export function drawBullet(ctx, b) {
+  ctx.fillStyle = 'rgba(255, 210, 63, 0.35)'; rr(ctx, b.x - 4, b.y - 3, b.w + 8, b.h + 6, 5); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; rr(ctx, b.x, b.y, b.w, b.h, 2); ctx.fill();
+}
+
+export function drawParticles(ctx, list) {
+  for (const p of list) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- world ----------
+function cloud(ctx, x, y) {
+  ctx.beginPath();
+  ctx.arc(x, y, 22, 0, Math.PI * 2);
+  ctx.arc(x + 26, y - 12, 28, 0, Math.PI * 2);
+  ctx.arc(x + 56, y, 22, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function hills(ctx, off, color, base, amp, freq) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  for (let x = 0; x <= W; x += 16) {
+    const wx = x + off;
+    ctx.lineTo(x, base - amp * (0.6 + 0.4 * Math.sin(wx * freq)) * (0.7 + 0.3 * Math.sin(wx * freq * 2.3 + 1)));
+  }
+  ctx.lineTo(W, GROUND_Y);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function drawBackground(ctx, scrollX) {
+  const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  g.addColorStop(0, '#6ec6f0');
+  g.addColorStop(1, '#d8f1ff');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+  ctx.fillStyle = '#fff3b0';
+  ctx.beginPath(); ctx.arc(820, 90, 38, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  const cOff = (scrollX * 0.15) % 1200;
+  for (let i = -1; i < 2; i++) {
+    const bx = i * 1200 - cOff;
+    cloud(ctx, bx + 120, 90); cloud(ctx, bx + 520, 150); cloud(ctx, bx + 900, 70);
+  }
+  hills(ctx, scrollX * 0.3, '#8fd18a', 300, 70, 0.006);
+  hills(ctx, scrollX * 0.5, '#5fb85a', 360, 50, 0.011);
+}
+
+export function drawGround(ctx, scrollX, gaps) {
+  const holes = gaps
+    .map((g) => [g.x - scrollX, g.x - scrollX + g.w])
+    .filter(([a, b]) => b > 0 && a < W)
+    .sort((p, q) => p[0] - q[0]);
+  const spans = [];
+  let x = 0;
+  for (const [a, b] of holes) { if (a > x) spans.push([x, a]); x = Math.max(x, b); }
+  if (x < W) spans.push([x, W]);
+  const tile = 40;
+  const off = ((scrollX % tile) + tile) % tile;
+  for (const [a, b] of spans) {
+    ctx.fillStyle = '#c8643b'; ctx.fillRect(a, GROUND_Y, b - a, H - GROUND_Y);
+    ctx.fillStyle = '#6fbf4a'; ctx.fillRect(a, GROUND_Y, b - a, 8);
+    ctx.fillStyle = '#9c4527';
+    for (let row = 0; row < 3; row++) {
+      const y = GROUND_Y + 8 + row * 24;
+      ctx.fillRect(a, y, b - a, 2);
+      const shift = row % 2 ? tile / 2 : 0;
+      for (let tx = -off - tile + shift; tx < W + tile; tx += tile) if (tx > a && tx < b) ctx.fillRect(tx, y, 2, 24);
+    }
+  }
+  for (const [a, b] of holes) {
+    const left = Math.max(a, 0);
+    const right = Math.min(b, W);
+    const g = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+    g.addColorStop(0, '#24324a');
+    g.addColorStop(1, '#0b1020');
+    ctx.fillStyle = g;
+    ctx.fillRect(left, GROUND_Y, right - left, H - GROUND_Y);
+  }
+}
+
+// ---------- HUD and overlays ----------
+function heart(ctx, x, y) {
+  ctx.fillStyle = '#e53950';
+  ctx.beginPath();
+  ctx.moveTo(x + 12, y + 22);
+  ctx.bezierCurveTo(x - 6, y + 10, x + 2, y - 4, x + 12, y + 6);
+  ctx.bezierCurveTo(x + 22, y - 4, x + 30, y + 10, x + 12, y + 22);
+  ctx.fill();
+}
+
+export function drawHud(ctx, { score, coins, lives, distanceM }) {
+  label(ctx, `SCORE ${score}`, 20, 16);
+  drawCoin(ctx, 32, 60, 0);
+  label(ctx, `× ${coins}`, 48, 49);
+  label(ctx, `${Math.floor(distanceM)} m`, W - 20, 16, 'right');
+  for (let i = 0; i < lives; i++) heart(ctx, W - 44 - i * 34, 52);
+}
+
+export function drawDangerBar(ctx, frac) {
+  const w = 300;
+  const x = (W - w) / 2;
+  const y = 18;
+  label(ctx, 'SURVIVE!  Keep firing', W / 2, y - 2, 'center', 16, '#ffe08a');
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; rr(ctx, x, y + 22, w, 14, 7); ctx.fill();
+  const f = Math.max(0, Math.min(1, frac));
+  ctx.fillStyle = f > 0.7 ? '#ff3b3b' : f > 0.4 ? '#ff9f1c' : '#ffd23f';
+  rr(ctx, x, y + 22, Math.max(14, w * f), 14, 7); ctx.fill();
+  label(ctx, 'APPLE', x + w + 10, y + 19, 'left', 16, '#ff8a8a');
+}
+
+export function drawBanner(ctx, text, t) {
+  const scale = 1 + 0.04 * Math.sin(t * 0.2);
+  ctx.save();
+  ctx.translate(W / 2, 170);
+  ctx.scale(scale, scale);
+  ctx.font = 'bold 40px "Trebuchet MS", system-ui, sans-serif';
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(20,10,30,0.75)'; rr(ctx, -tw / 2 - 24, -34, tw + 48, 68, 14); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 0, 2);
+  ctx.restore();
+}
+
+export function drawSpeech(ctx, x, y, text) {
+  ctx.font = 'bold 20px "Trebuchet MS", system-ui, sans-serif';
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = '#ffffff';
+  rr(ctx, x, y - 40, tw + 24, 36, 10); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 14, y - 5); ctx.lineTo(x + 22, y + 8); ctx.lineTo(x + 28, y - 5); ctx.fill();
+  ctx.fillStyle = '#c62828'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 12, y - 22);
+}
+
+export function drawHint(ctx, text) {
+  label(ctx, text, W / 2, H - 34, 'center', 16);
+}
+
+export function drawPaused(ctx) {
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, 0, W, H);
+  label(ctx, 'PAUSED', W / 2, H / 2 - 40, 'center', 48);
+  label(ctx, 'Press P (or tap ❚❚) to continue', W / 2, H / 2 + 20, 'center', 20);
+}
