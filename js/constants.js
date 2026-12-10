@@ -43,8 +43,7 @@ export const APPLE_CREEP_BASE = 2.4;  // px/frame at fight start
 export const APPLE_CREEP_RAMP = 0.01; // px/frame added per second of fight
 export const APPLE_LIFE_MIN = 25; // hits needed in the first fight: random between MIN and MAX
 export const APPLE_LIFE_MAX = 35;
-export const APPLE_LIFE_STEP = 3; // extra hits for each later fight
-export const APPLE_LIFE_CAP = 45;
+export const APPLE_LIFE_CAP = 50;
 
 export const WALL_W = 64;
 export const WALL_H = 170;

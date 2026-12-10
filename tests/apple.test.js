@@ -1,12 +1,13 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import {
-  nextFightTarget, createApple, appleUpdate, appleHit, appleBox, appleScreenX, creepSpeed,
+  createApple, appleUpdate, appleHit, appleBox, appleScreenX, creepSpeed,
 } from '../js/apple.js';
 import {
   APPLE_START_GAP, APPLE_PUSHBACK, APPLE_CARPET_LIFT, PIP_X, PIP_W, PIP_H, GUN_Y_OFFSET, GROUND_Y, APPLE_H, W,
-  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP, APPLE_CREEP_BASE,
+  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_CAP, APPLE_CREEP_BASE,
 } from '../js/constants.js';
+import { levelSpec } from '../js/levels.js';
 
 function landed(seed = 1) {
   const rng = mulberry32(seed);
@@ -15,15 +16,6 @@ function landed(seed = 1) {
   for (let i = 0; i < 200 && a.state === 'enter'; i++) ev = ev.concat(appleUpdate(a));
   return { a, rng, ev };
 }
-
-test('apple: fight targets follow the spec ranges', () => {
-  const rng = mulberry32(3);
-  for (let i = 0; i < 500; i++) {
-    const first = nextFightTarget(rng, true, 0); assert(first >= 25 && first <= 40, `first ${first}`);
-    const later = nextFightTarget(rng, false, 0); assert(later >= 30 && later <= 60, `later ${later}`);
-    const fast = nextFightTarget(rng, false, 20); assert(fast >= 21 && fast <= 42, `fast ${fast}`);
-  }
-});
 
 test('apple: drops in, lands, and starts at the start distance', () => {
   const { a, ev } = landed();
@@ -55,14 +47,22 @@ test('apple: steady hits keep Apple away until he flees, then he leaves', () => 
   assert(seen.has('flee') && seen.has('gone'), [...seen].join());
 });
 
-test('apple: first fight needs 25-35 hits; each later fight adds 3, capped at 45', () => {
-  eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP], [25, 35, 3, 45]);
+test('apple: level 1 needs 25-35 hits; +1.5 per level, capped at 50', () => {
+  eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_CAP], [25, 35, 50]);
   const rng = mulberry32(4);
   for (let i = 0; i < 200; i++) {
-    const third = createApple(rng, 2).life;
-    assert(third >= 25 + 6 && third <= 35 + 6, `third fight life ${third}`);
-    eq(createApple(rng, 20).life, APPLE_LIFE_CAP);
+    const one = createApple(rng, levelSpec(1).apple).life;
+    assert(one >= 25 && one <= 35, `level 1 life ${one}`);
+    const five = createApple(rng, levelSpec(5).apple).life;
+    assert(five >= 31 && five <= 41, `level 5 life ${five}`);
+    eq(createApple(rng, levelSpec(20).apple).life, APPLE_LIFE_CAP);
   }
+});
+
+test('apple: his creep speed comes from the level', () => {
+  const a = createApple(mulberry32(1), levelSpec(20).apple);
+  eq(a.creep, 2.8);
+  assert(creepSpeed(0, a.creep) > creepSpeed(0), 'faster than level 1');
 });
 
 test('apple: each hit drains one life; an empty bar makes him flee straight away', () => {

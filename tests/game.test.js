@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { createGame, INTRO_FRAMES } from '../js/game.js';
 import { createInput } from '../js/input.js';
-import { W, H, GROUND_Y, WALL_W, WALL_H, PIP_X, PIP_W, PIP_MIN_X, PIP_MAX_X, PIP_WALK, APPLE_START_GAP } from '../js/constants.js';
+import { W, H, GROUND_Y, WALL_W, WALL_H, PIP_X, PIP_W, PIP_MIN_X, PIP_MAX_X, PIP_WALK, APPLE_START_GAP, PX_PER_M } from '../js/constants.js';
 import { appleBox } from '../js/apple.js';
 
 function setup() {
@@ -77,7 +77,7 @@ test('game: running into a wall without punching costs a life', () => {
   eq(st.lives, 2); eq(st.punched, 0);
 });
 
-test('game: Apple arrives after the coin target, obstacles stop, and a player who never fires is poisoned', () => {
+test('game: Apple arrives at the fight distance, obstacles stop, and a player who never fires is poisoned', () => {
   const { game, input, over } = setup();
   game.start('NoFire', 3); game.skipIntro();
   const st = game.debug.state;
@@ -114,7 +114,7 @@ test('game: steady firing survives the fight, earns +100 and banknotes, then obs
   for (let j = 0; j < 120; j++) { st.invuln = 999; bot(st); game.update(); }
   eq(st.fight, 'none');
   assert(st.world.spawnHazards, 'obstacles spawn again');
-  assert(st.nextFightAt > st.coins, 'next fight is scheduled ahead');
+  assert(st.nextFightAt > st.scrollX / PX_PER_M, 'next fight is booked further on');
 });
 
 test('game: holding Fire shoots at the full rate (one shot every 180 ms)', () => {

@@ -1,6 +1,6 @@
 import {
   APPLE_START_GAP, APPLE_PUSHBACK, APPLE_W, APPLE_H, APPLE_CREEP_BASE, APPLE_CREEP_RAMP, APPLE_CARPET_LIFT,
-  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_STEP, APPLE_LIFE_CAP,
+  APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_CAP,
   PIP_X, PIP_W, GROUND_Y, W,
 } from './constants.js';
 import { randInt } from './rng.js';
@@ -11,19 +11,13 @@ const CARPET_BOB = 3; // gentle up-and-down float, small enough that ground shot
 const FLEE_RISE = 1.5;
 const FLEE_SPEED = 9;
 
-export function nextFightTarget(rng, first, speedLevel) {
-  if (first) return randInt(rng, 25, 40);
-  const base = randInt(rng, 30, 60);
-  return Math.max(1, Math.round(base * Math.max(0.7, 1 - 0.05 * speedLevel)));
+export function creepSpeed(elapsedFrames, base = APPLE_CREEP_BASE) {
+  return base + APPLE_CREEP_RAMP * (elapsedFrames / 60);
 }
 
-export function creepSpeed(elapsedFrames) {
-  return APPLE_CREEP_BASE + APPLE_CREEP_RAMP * (elapsedFrames / 60);
-}
-
-// fightIndex: how many fights came before this one (0 for the first).
-export function createApple(rng, fightIndex = 0) {
-  const life = Math.min(APPLE_LIFE_CAP, randInt(rng, APPLE_LIFE_MIN, APPLE_LIFE_MAX) + APPLE_LIFE_STEP * fightIndex);
+// cfg: the level's Apple settings (levelSpec(n).apple). An empty cfg gives a level-1 Apple.
+export function createApple(rng, cfg = {}) {
+  const life = Math.min(cfg.lifeCap ?? APPLE_LIFE_CAP, randInt(rng, APPLE_LIFE_MIN, APPLE_LIFE_MAX) + Math.round(cfg.lifeBonus ?? 0));
   return {
     state: 'enter',
     gap: APPLE_START_GAP,
@@ -33,6 +27,9 @@ export function createApple(rng, fightIndex = 0) {
     life,
     maxLife: life,
     hits: 0,
+    creep: cfg.creep ?? APPLE_CREEP_BASE,
+    cfg,
+    atk: null, // attack timer, set by the game when this Apple fires back (Task 8)
   };
 }
 
@@ -75,7 +72,7 @@ export function appleUpdate(a, pipX = PIP_X) {
   if (a.state === 'fight') {
     a.elapsed++;
     a.lift = APPLE_CARPET_LIFT + CARPET_BOB * Math.sin(a.elapsed * 0.08);
-    a.gap -= creepSpeed(a.elapsed);
+    a.gap -= creepSpeed(a.elapsed, a.creep);
     if (a.gap <= 0) {
       a.gap = 0;
       events.push('reached');

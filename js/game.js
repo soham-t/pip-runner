@@ -3,12 +3,12 @@ import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
-import { createApple, appleUpdate, appleBox, appleHit, nextFightTarget } from './apple.js';
+import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32 } from './rng.js';
 import * as art from './art.js';
 import { sfx } from './audio.js';
-import { levelAt, levelSpec, LEVEL_M } from './levels.js';
+import { levelAt, levelSpec, LEVEL_M, fightAtM } from './levels.js';
 import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
@@ -41,8 +41,11 @@ export function createGame(ctx, input, { onGameOver }) {
         s.speed = s.speedFrom = s.speedTo = spec.speed;
         s.speedT = SPEED_EASE;
         s.theme = spec.world; s.themeFrom = null;
+        s.fight = 'none'; s.apple = null; s.bullets = [];
+        s.nextFightAt = fightAtM(s.rng, intoM < 450 ? n : n + 1);
         const w = s.world;
         for (const k of ['gaps', 'steps', 'obstacles', 'coins', 'platforms', 'items', 'doors']) w[k] = [];
+        w.spawnHazards = true;
         w.nextX = s.scrollX + C.W;
       },
     },
@@ -64,7 +67,7 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function newRun(player, seed) {
     const rng = mulberry32(seed);
-    return {
+    const st = {
       phase: 'intro', t: 0, clock: 0, skip: false, player, rng,
       world: createWorld(rng, { leveled: true }),
       scrollX: 0, speed: levelSpec(1).speed,
@@ -74,9 +77,11 @@ export function createGame(ctx, input, { onGameOver }) {
       lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
-      fight: 'none', fightT: 0, apple: null, nextFightAt: nextFightTarget(rng, true, 0),
+      fight: 'none', fightT: 0, apple: null, fightLevel: 1,
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
     };
+    st.nextFightAt = fightAtM(rng, 1);
+    return st;
   }
 
   const distanceM = () => s.scrollX / C.PX_PER_M;
@@ -464,7 +469,8 @@ export function createGame(ctx, input, { onGameOver }) {
   function updateFight() {
     const w = s.world;
     if (s.fight === 'none') {
-      if (s.coins >= s.nextFightAt) {
+      if (distanceM() >= s.nextFightAt) {
+        s.fightLevel = s.level;
         s.fight = 'warn';
         s.fightT = 0;
         w.spawnHazards = false;
@@ -475,10 +481,12 @@ export function createGame(ctx, input, { onGameOver }) {
     } else if (s.fight === 'warn') {
       s.fightT++;
       const pipFront = s.scrollX + s.pip.x - 10;
-      const ahead = w.obstacles.some((o) => o.alive && o.x + o.w > pipFront);
+      const ahead = w.obstacles.some((o) => o.alive && o.x + o.w > pipFront)
+        || w.steps.some((q) => q.x + q.w > pipFront)
+        || w.gaps.some((g) => (g.kind === 'water' || g.kind === 'lava') && g.x + g.w > pipFront);
       if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
         s.fight = 'fight';
-        s.apple = createApple(s.rng, s.fights);
+        s.apple = createApple(s.rng, levelSpec(s.fightLevel).apple);
         s.banner = null;
       }
     } else if (s.fight === 'fight') {
@@ -503,7 +511,7 @@ export function createGame(ctx, input, { onGameOver }) {
         s.apple = null;
         s.bullets = [];
         w.spawnHazards = true;
-        s.nextFightAt = s.coins + nextFightTarget(s.rng, false, s.level - 1);
+        s.nextFightAt = fightAtM(s.rng, s.fightLevel + 1);
       }
     }
   }
@@ -574,12 +582,13 @@ export function createGame(ctx, input, { onGameOver }) {
       return;
     }
     const sx = s.scrollX;
+    const arena = s.fight !== 'none';
     const fade = s.themeFrom === null ? 1 : Math.min(1, s.themeT / THEME_FADE);
     drawScene(ctx, s.themeFrom, s.theme, fade, sx, s.clock);
     if (fade < 1) {
-      drawTerrain(ctx, s.world, sx, s.themeFrom, s.clock);
-      ctx.save(); ctx.globalAlpha = fade; drawTerrain(ctx, s.world, sx, s.theme, s.clock); ctx.restore();
-    } else drawTerrain(ctx, s.world, sx, s.theme, s.clock);
+      drawTerrain(ctx, s.world, sx, s.themeFrom, s.clock, arena);
+      ctx.save(); ctx.globalAlpha = fade; drawTerrain(ctx, s.world, sx, s.theme, s.clock, arena); ctx.restore();
+    } else drawTerrain(ctx, s.world, sx, s.theme, s.clock, arena);
     if (s.phase === 'intro') { drawIntro(); return; }
     if (s.bonus) { drawBonus(); return; }
     const onScreen = (x, w) => x + w > -40 && x < C.W + 40;

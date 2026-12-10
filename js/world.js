@@ -29,6 +29,7 @@ export function maxGapWidth(speed) {
 const GATE_HALF = GATE_PX / 2;
 const LEVEL_PX = levelStartX(2); // one level in px
 const EASE_PX = 2000; // just after a level mark Pip is still speeding up, so widths use the slower speed
+const ARENA_GAP = 0.6; // arena pits are at most this share of a max jump
 const MIN_ROOM = 600; // no segment starts unless this much room is left before the next gate
 
 export function createWorld(rng, { leveled = false } = {}) {
@@ -70,7 +71,7 @@ export function generateUntil(world, untilX, speed) {
 function addSegment(world, g) {
   const roll = world.rng();
   if (!world.spawnHazards) {
-    if (roll < 0.35) addGap(world, g);
+    if (roll < 0.35) addGap(world, g, ARENA_GAP);
     else if (roll < 0.6) addPlatform(world, g);
     else addCoinRun(world);
     return;
@@ -164,9 +165,9 @@ function addPool(world, g) {
   return true;
 }
 
-function addGap(world, g) {
+function addGap(world, g, share = 1) {
   const x0 = world.nextX;
-  const w = Math.max(60, Math.min(g.widthSpeed * randRange(world.rng, 14, 24), maxGapWidth(g.widthSpeed)));
+  const w = Math.max(60, Math.min(g.widthSpeed * randRange(world.rng, 14, 24), share * maxGapWidth(g.widthSpeed)));
   world.gaps.push({ x: x0, w, kind: 'pit' });
   // Coin arc that traces a full jump centred on the gap.
   const air = g.widthSpeed * FULL_JUMP.airFrames;
@@ -187,8 +188,16 @@ function addObstacle(world, g, type) {
   after(world, x + w + pad, g);
 }
 
+// Makes room for a fight arena: everything dangerous that starts at or past x goes. Plain pits stay
+// (they are fair), and a pool Pip has already reached keeps all its floats.
 export function clearHazardsBeyond(world, x) {
+  const liquid = (g) => g.kind === 'water' || g.kind === 'lava';
   world.obstacles = world.obstacles.filter((o) => o.x < x);
+  world.steps = world.steps.filter((q) => q.x < x);
+  world.gaps = world.gaps.filter((g) => !(liquid(g) && g.x >= x));
+  world.platforms = world.platforms.filter((p) => !p.pool || world.gaps.includes(p.pool));
+  world.items = world.items.filter((it) => it.x < x);
+  world.doors = world.doors.filter((d) => d.x < x);
 }
 
 // Empties a stretch of the course (used where Pip comes back from a bonus stage).

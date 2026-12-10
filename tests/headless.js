@@ -16,3 +16,18 @@ export function headless(seed = 1) {
 export function step(r, frames = 1) {
   for (let i = 0; i < frames; i++) { r.st.invuln = 999; r.game.update(); }
 }
+
+// Starts the fight of level n and steps until Apple has landed and is fighting.
+export function fightAt(r, n) {
+  r.game.debug.jumpTo(n, 300);
+  r.st.nextFightAt = (n - 1) * 1000 + 300.5;
+  for (let i = 0; i < 1200 && !(r.st.apple && r.st.apple.state === 'fight'); i++) step(r);
+  if (!(r.st.apple && r.st.apple.state === 'fight')) throw new Error(`no fight started in level ${n}`);
+  return r.st.apple;
+}
+
+// Nothing ahead but flat ground: for duel tests that must not lose lives to pits.
+export function clearCourse(st) {
+  for (const k of ['gaps', 'steps', 'obstacles', 'platforms', 'items', 'doors']) st.world[k] = [];
+  st.world.nextX = 1e12;
+}

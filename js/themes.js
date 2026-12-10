@@ -239,6 +239,8 @@ const GROUNDS = {
   volcano: { top: '#5a4a4a', body: '#3a2e2e', line: '#2a2020' },
   fortress: { top: '#6a6a7a', body: '#4a4a5a', line: '#33333f' },
 };
+const STONE = { top: '#9a9aa6', body: '#6a6a78', line: '#4a4a55' }; // bridges and rock shelves in fights
+const LIQUID_WORLDS = new Set(['river', 'docks', 'volcano', 'fortress']);
 
 export const THEMES = WORLDS.map(({ id }) => ({ id, ground: GROUNDS[id], back: BACKS[id] }));
 
@@ -297,8 +299,8 @@ function drawHole(ctx, kind, a, b, t) {
 }
 
 // Ground for world i: flat ground with pits (Task 2), steps (Task 3), water and lava (Task 4).
-export function drawTerrain(ctx, world, scrollX, i, t) {
-  const pal = THEMES[i].ground;
+export function drawTerrain(ctx, world, scrollX, i, t, arena = false) {
+  const pal = arena && LIQUID_WORLDS.has(THEMES[i].id) ? STONE : THEMES[i].ground;
   const holes = world.gaps
     .map((g) => [g.x - scrollX, g.x - scrollX + g.w, g.kind ?? 'pit'])
     .filter(([a, b]) => b > 0 && a < W)

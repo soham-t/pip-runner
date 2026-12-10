@@ -1,5 +1,6 @@
 // The 20 levels of Pip's chase, one row per level, looked up by distance. Pure data.
 import { PX_PER_M } from './constants.js';
+import { randInt } from './rng.js';
 
 export const LEVEL_M = 1000; // each level is 1 km
 export const LEVEL_COUNT = 20;
@@ -45,5 +46,21 @@ export function levelSpec(n) {
     floatKinds: FLOATS[id] ?? [],
     platformBoost: id === 'forest',
     barrelSkin: SKINS[id] ?? 'barrel',
+    apple: {
+      lifeBonus: 1.5 * (n - 1),
+      lifeCap: 50,
+      creep: +(2.4 + (0.4 * (n - 1)) / 19).toFixed(3),
+      shoots: n >= 5,
+      armour: n >= 17 || [9, 11, 13, 15].includes(n) ? 12 + Math.floor(n / 2) : 0,
+      mixed: n >= 13,
+      warn: n >= 17 ? 22 : 30,
+      boosters: n >= 3,
+      atk: [150, 210],
+    },
   };
+}
+
+// Where the fight of level n starts, in metres from the start of the run.
+export function fightAtM(rng, n) {
+  return (n - 1) * LEVEL_M + randInt(rng, 450, 600);
 }
