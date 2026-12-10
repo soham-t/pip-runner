@@ -1,0 +1,6 @@
+{
+  "name": "pip-runner",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node tests/run-node.mjs" }
+}

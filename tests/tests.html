@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pip Runner — tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+    .ok { color: #1a7f37; } .bad { color: #c62828; white-space: pre-wrap; }
+    #summary { font-weight: bold; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <h1>Pip Runner tests</h1>
+  <p id="summary">Running…</p>
+  <ul id="results"></ul>
+  <script type="module">
+    import { run } from './harness.js';
+    import './all.js';
+    import './browser-all.js';
+    const list = document.getElementById('results');
+    const { pass, fail } = await run((r) => {
+      const li = document.createElement('li');
+      li.className = r.ok ? 'ok' : 'bad';
+      li.textContent = `${r.ok ? '✓' : '✗'} ${r.name}${r.ok ? '' : ` — ${r.error.message}`}`;
+      list.appendChild(li);
+    });
+    const summary = document.getElementById('summary');
+    summary.textContent = `${pass} passed, ${fail} failed`;
+    summary.className = fail ? 'bad' : 'ok';
+  </script>
+</body>
+</html>
