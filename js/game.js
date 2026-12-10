@@ -3,7 +3,7 @@ import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize } from
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
-import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createEnergy, tickEnergy, spendEnergy, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD } from './fight.js';
+import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createEnergy, tickEnergy, spendEnergy, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD, createRocket, ROCKET_Y } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
@@ -607,6 +607,7 @@ export function createGame(ctx, input, { onGameOver }) {
     const at = s.pip.x + s.pip.w / 2;
     if (kind === 'blob') s.shots.push(createBlob(ab, s.apple.cfg.blobSpeed));
     else if (kind === 'bottle2') s.shots.push(createBottle(ab, at), createBottle(ab, at + BOTTLE2_AHEAD));
+    else if (kind === 'rocketHigh' || kind === 'rocketLow') s.shots.push(createRocket(ab, kind === 'rocketHigh' ? 'high' : 'low'));
     else s.shots.push(createBottle(ab, at + randInt(s.rng, -20, 20)));
     sfx.appleShot();
   }
@@ -624,6 +625,12 @@ export function createGame(ctx, input, { onGameOver }) {
     const block = (sh) => { sh.dead = true; sfx.clang(); sparkle(sh.x, sh.y, '#9fd8ff'); };
     for (const sh of s.shots) {
       if (sh.dead) continue; // popped by a bullet this frame
+      if (sh.kind === 'rocket') {
+        sh.x -= sh.vx;
+        if (shield && aabb(shield, sh)) { block(sh); spendEnergy(s.energy, C.ROCKET_SHIELD_COST); }
+        else if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#ff7a1a'); hurtByApple(); }
+        continue;
+      }
       if (sh.kind === 'blob') {
         sh.x -= sh.vx ?? BLOB_SPEED;
         if (shield && aabb(shield, sh)) block(sh);
@@ -843,8 +850,11 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const b of s.bullets) art.drawBullet(ctx, b);
     for (const sh of s.shots) {
       if (sh.kind === 'blob') art.drawBlob(ctx, sh, s.clock);
+      else if (sh.kind === 'rocket') art.drawRocket(ctx, sh, s.clock);
       else { art.drawShadow(ctx, sh.tx); art.drawBottle(ctx, sh.x, sh.y); }
     }
+    const next = s.apple && s.apple.atk && s.apple.atk.queue[0]; // a rocket on its way: warn at its height
+    if (next && next.kind.startsWith('rocket')) art.drawRocketWarn(ctx, ROCKET_Y[next.kind === 'rocketHigh' ? 'high' : 'low'], s.clock);
     for (const c of s.capsules) art.drawCapsule(ctx, c, s.clock);
     if (s.apple) {
       art.drawApple(ctx, appleBox(s.apple, s.pip.x), {

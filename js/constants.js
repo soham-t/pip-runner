@@ -65,4 +65,11 @@ export const PLATFORM_H = 16;
 export const COIN_R = 10;
 export const REACT_FRAMES = 40;
 
+// Heights things fly at (spec §4.3, §5.2), as screen y. A crouch passes under the head band;
+// a jump clears the low band.
+export const HEAD_TOP = 380;
+export const HEAD_BOTTOM = 420;
+export const LOW_TOP = 432;
+export const LOW_BOTTOM = 450;
+
 export const POINTS = { coin: 10, punch: 25, banknote: 5, fight: 100, armour: 50, boss: 5000 };

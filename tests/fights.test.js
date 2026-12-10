@@ -3,7 +3,7 @@ import { mulberry32 } from '../js/rng.js';
 import { levelSpec, fightAtM, LEVEL_M, bossCfg } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
 import { GROUND_Y, PX_PER_M, H, SHIELD_MAX } from '../js/constants.js';
-import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, createBlob, BOTTLE2_AHEAD, createEnergy, tickEnergy, spendEnergy } from '../js/fight.js';
+import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, createBlob, BOTTLE2_AHEAD, createEnergy, tickEnergy, spendEnergy, createRocket, ROCKET_WARN, ROCKET_PAIR_GAP, ROCKET_Y, ROCKET_SPEED } from '../js/fight.js';
 import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
 
@@ -472,4 +472,84 @@ test('fights: holding C for good drops the shield after 180 frames; energy is fu
   for (let i = 0; i < 200; i++) { step(r); if (st.shielding) up++; }
   eq(up, 180);
   eq(st.shielding, false);
+});
+
+test('fights: rockets come from level 6, 0.15 of attacks rising to 0.35 at level 20, in pairs from 15', () => {
+  const A = (n) => levelSpec(n).apple;
+  for (let n = 1; n <= 5; n++) eq(A(n).rocket, 0, `no rockets at level ${n}`);
+  eq([A(6).rocket, A(20).rocket], [0.15, 0.35]);
+  for (let n = 7; n <= 20; n++) assert(A(n).rocket >= A(n - 1).rocket, `rocket share never drops (level ${n})`);
+  eq([14, 15].map((n) => A(n).rocketPairs), [false, true]);
+  eq([1, 2, 3].map((p) => bossCfg(p).rocket), [0.25, 0.35, 0.35]);
+});
+
+test('fights: a rocket attack warns for 40 frames; a pair is one high and one low, 45 frames apart', () => {
+  const rng = mulberry32(5);
+  const one = planAttack({ warn: 30, rocket: 1, rocketPairs: false }, rng);
+  eq(one.length, 1);
+  assert(one[0].kind === 'rocketHigh' || one[0].kind === 'rocketLow', one[0].kind);
+  eq(one[0].wait, ROCKET_WARN);
+  let pair = null;
+  for (let i = 0; i < 50 && !pair; i++) { const p = planAttack({ warn: 30, rocket: 1, rocketPairs: true }, rng); if (p.length === 2) pair = p; }
+  assert(pair, 'pairs happen');
+  eq(new Set(pair.map((q) => q.kind)).size, 2, 'one of each band');
+  eq(pair[1].wait, ROCKET_PAIR_GAP);
+});
+
+test('fights: with no rocket share, Apple plans exactly as before (same rng use)', () => {
+  const a = mulberry32(9); const b = mulberry32(9);
+  for (let i = 0; i < 200; i++) eq(planAttack({ warn: 30, mixed: true }, a), planAttack({ warn: 30, mixed: true, rocket: 0 }, b));
+});
+
+function rocketDuel(band) {
+  const { r, a, st } = duelAt(6);
+  a.atk.cd = 1e9;
+  st.lives = 3; st.invuln = 0;
+  st.shots.push(createRocket(appleBox(a, st.pip.x), band));
+  return { r, a, st };
+}
+const flyBy = (r, st) => { for (let i = 0; i < 120 && st.shots.length; i++) r.game.update(); };
+
+test('fights: a high rocket hits a standing Pip and flies over a crouched one', () => {
+  const stand = rocketDuel('high');
+  flyBy(stand.r, stand.st);
+  eq(stand.st.lives, 2);
+  const duck = rocketDuel('high');
+  duck.r.input.press('crouch');
+  flyBy(duck.r, duck.st);
+  eq(duck.st.lives, 3);
+});
+
+test('fights: a low rocket hits a crouched Pip and passes under a jumping one', () => {
+  const duck = rocketDuel('low');
+  duck.r.input.press('crouch');
+  flyBy(duck.r, duck.st);
+  eq(duck.st.lives, 2);
+  const hop = rocketDuel('low');
+  const front = () => hop.st.pip.x + hop.st.pip.w;
+  for (let i = 0; i < 120 && hop.st.shots[0].x - front() > ROCKET_SPEED * 8; i++) hop.r.game.update();
+  hop.r.input.press('jump'); hop.r.game.update(); hop.r.input.release('jump');
+  flyBy(hop.r, hop.st);
+  eq(hop.st.lives, 3);
+});
+
+test('fights: the shield blocks a rocket for 63 energy; a rocket hit drops a gun tier', () => {
+  const sh = rocketDuel('high');
+  sh.r.input.press('shield');
+  flyBy(sh.r, sh.st);
+  eq(sh.st.lives, 3);
+  const used = SHIELD_MAX - sh.st.energy.e;
+  assert(used >= 63 + 30 && used <= 63 + 70, `energy used ${used}: 63 for the rocket plus the ~49 frames it was up`);
+  const hit = rocketDuel('low');
+  hit.st.gun = 2;
+  flyBy(hit.r, hit.st);
+  eq([hit.st.lives, hit.st.gun], [2, 1]);
+});
+
+test('fights: rockets fly at the head band (high) and the low band (low)', () => {
+  const ab = { x: 700, y: 300, w: 44, h: 80 };
+  const hi = createRocket(ab, 'high'); const lo = createRocket(ab, 'low');
+  assert(hi.y >= 380 && hi.y + hi.h <= 420, 'high in the head band');
+  assert(lo.y >= 432 && lo.y + lo.h <= 450, 'low in the low band');
+  eq([hi.w, hi.h, hi.vx, ROCKET_Y.low], [44, 18, 11, 432]);
 });

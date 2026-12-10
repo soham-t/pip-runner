@@ -1,5 +1,5 @@
 // Apple's attacks and Pip's shield. Pure state helpers on plain objects; game.js wires them up.
-import { W, GROUND_Y, GUN_Y_OFFSET, SHOT_COOLDOWN_MS, FRAME_MS, SHIELD_MAX, SHIELD_DRAIN, SHIELD_RECHARGE, SHIELD_RELOCK } from './constants.js';
+import { W, GROUND_Y, GUN_Y_OFFSET, SHOT_COOLDOWN_MS, FRAME_MS, SHIELD_MAX, SHIELD_DRAIN, SHIELD_RECHARGE, SHIELD_RELOCK, LOW_TOP } from './constants.js';
 import { randInt } from './rng.js';
 
 export const BLOB_SPEED = 7;
@@ -14,8 +14,29 @@ export function createAttacks(rng, cfg) {
 export const BURST_GAP = 12;
 export const BOTTLE2_AHEAD = 60; // a double bottle attack also lands this far ahead of Pip
 
+// Rockets (spec §4.3): a 40-frame warning at the rocket's height, then it flies left at 11 px a
+// frame. High ones fly at head height (crouch), low ones at shin height (jump).
+export const ROCKET_W = 44;
+export const ROCKET_H = 18;
+export const ROCKET_SPEED = 11;
+export const ROCKET_WARN = 40;
+export const ROCKET_PAIR_GAP = 45; // a high + low pair (level 15+) comes at least this far apart
+export const ROCKET_Y = { high: 396, low: LOW_TOP };
+
+export function createRocket(appleBox, band) {
+  return { kind: 'rocket', band, x: appleBox.x - ROCKET_W, y: ROCKET_Y[band], w: ROCKET_W, h: ROCKET_H, vx: ROCKET_SPEED };
+}
+
 // cfg.burst: blobs in a burst (default 2). cfg.bottles2: chance a bottle attack throws two (default 0).
+// cfg.rocket: chance an attack is a rocket (default 0); cfg.rocketPairs: rockets may come as a high + low pair.
 export function planAttack(cfg, rng) {
+  if (cfg.rocket && rng() < cfg.rocket) { // only levels with rockets spend this roll
+    const first = rng() < 0.5 ? 'rocketHigh' : 'rocketLow';
+    if (cfg.rocketPairs && rng() < 0.5) {
+      return [{ kind: first, wait: ROCKET_WARN }, { kind: first === 'rocketHigh' ? 'rocketLow' : 'rocketHigh', wait: ROCKET_PAIR_GAP }];
+    }
+    return [{ kind: first, wait: ROCKET_WARN }];
+  }
   const kinds = cfg.mixed === 'burst' ? ['blob', 'burst'] : cfg.mixed ? ['blob', 'burst', 'bottle'] : ['blob'];
   const kind = kinds[randInt(rng, 0, kinds.length - 1)];
   if (kind === 'burst') {

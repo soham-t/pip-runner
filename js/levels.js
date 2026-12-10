@@ -46,28 +46,28 @@ export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 //   lifeBonus 40-65 makes fights long enough that skipping capsules loses.
 // armour: plates that soak hits at half pushback before life, only at the levels spec §5.2 names.
 // atk: frames between attacks; blob: blob speed; burst: blobs per burst; bottles2: chance a bottle
-// attack throws two (spec §4.2).
+// attack throws two (spec §4.2); rocket: chance an attack is a rocket (spec §4.3), from level 6.
 export const APPLE_TUNE = [
-  { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.31, lifeBonus: 1, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.31, lifeBonus: 1, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.4, lifeBonus: 2, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.4, lifeBonus: 2, lifeCap: 50, armour: 0, atk: [145, 203], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [139, 195], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 0, atk: [134, 188], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [129, 181], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 55, lifeCap: 100, armour: 0, atk: [123, 173], blob: 7, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 3, atk: [118, 166], blob: 7.2, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 55, lifeCap: 100, armour: 0, atk: [113, 159], blob: 7.4, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 40, lifeCap: 100, armour: 6, atk: [107, 151], blob: 7.6, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [102, 144], blob: 7.8, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 40, lifeCap: 100, armour: 6, atk: [97, 137], blob: 8, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [91, 129], blob: 8.2, burst: 2, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 45, lifeCap: 100, armour: 4, atk: [86, 122], blob: 8.4, burst: 3, bottles2: 0 },
-  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 4, atk: [81, 115], blob: 8.6, burst: 3, bottles2: 0.3 },
-  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 3, atk: [75, 107], blob: 8.8, burst: 3, bottles2: 0.3 },
-  { creep: 2.65, lifeBonus: 50, lifeCap: 100, armour: 3, atk: [70, 100], blob: 9, burst: 3, bottles2: 0.3 },
+  { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.31, lifeBonus: 1, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.31, lifeBonus: 1, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.4, lifeBonus: 2, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.4, lifeBonus: 2, lifeCap: 50, armour: 0, atk: [145, 203], blob: 7, burst: 2, bottles2: 0, rocket: 0.15 },
+  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [139, 195], blob: 7, burst: 2, bottles2: 0, rocket: 0.16 },
+  { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 0, atk: [134, 188], blob: 7, burst: 2, bottles2: 0, rocket: 0.18 },
+  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [129, 181], blob: 7, burst: 2, bottles2: 0, rocket: 0.19 },
+  { creep: 2.5, lifeBonus: 55, lifeCap: 100, armour: 0, atk: [123, 173], blob: 7, burst: 2, bottles2: 0, rocket: 0.21 },
+  { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 3, atk: [118, 166], blob: 7.2, burst: 2, bottles2: 0, rocket: 0.22 },
+  { creep: 2.5, lifeBonus: 55, lifeCap: 100, armour: 0, atk: [113, 159], blob: 7.4, burst: 2, bottles2: 0, rocket: 0.24 },
+  { creep: 2.5, lifeBonus: 40, lifeCap: 100, armour: 6, atk: [107, 151], blob: 7.6, burst: 2, bottles2: 0, rocket: 0.25 },
+  { creep: 2.5, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [102, 144], blob: 7.8, burst: 2, bottles2: 0, rocket: 0.26 },
+  { creep: 2.5, lifeBonus: 40, lifeCap: 100, armour: 6, atk: [97, 137], blob: 8, burst: 2, bottles2: 0, rocket: 0.28 },
+  { creep: 2.5, lifeBonus: 65, lifeCap: 100, armour: 0, atk: [91, 129], blob: 8.2, burst: 2, bottles2: 0, rocket: 0.29 },
+  { creep: 2.5, lifeBonus: 45, lifeCap: 100, armour: 4, atk: [86, 122], blob: 8.4, burst: 3, bottles2: 0, rocket: 0.31 },
+  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 4, atk: [81, 115], blob: 8.6, burst: 3, bottles2: 0.3, rocket: 0.32 },
+  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 3, atk: [75, 107], blob: 8.8, burst: 3, bottles2: 0.3, rocket: 0.34 },
+  { creep: 2.65, lifeBonus: 50, lifeCap: 100, armour: 3, atk: [70, 100], blob: 9, burst: 3, bottles2: 0.3, rocket: 0.35 },
 ];
 
 // The course's difficulty, one row per level (index 0 = level 1), spec §3.1. The columns sit on
@@ -150,6 +150,8 @@ export function levelSpec(n) {
       blobSpeed: APPLE_TUNE[n - 1].blob,
       burst: APPLE_TUNE[n - 1].burst,
       bottles2: APPLE_TUNE[n - 1].bottles2,
+      rocket: APPLE_TUNE[n - 1].rocket,
+      rocketPairs: n >= 15,
     },
   };
 }
@@ -161,9 +163,9 @@ export function fightAtM(rng, n) {
 
 // The boss at the end of level 20: one big fight in three phases (spec §5.7).
 export const BOSS_PHASES = [
-  { life: 30, armour: 0, mixed: false, warn: 22, atk: [90, 130] }, // rapid single blobs
-  { life: 30, armour: 4, mixed: 'burst', warn: 22, atk: [150, 210] }, // armour back on, plus bursts
-  { life: 40, armour: 0, mixed: true, warn: 22, atk: [120, 170] }, // everything
+  { life: 30, armour: 0, mixed: false, warn: 22, atk: [90, 130], rocket: 0.25 }, // rapid single blobs, some rockets
+  { life: 30, armour: 4, mixed: 'burst', warn: 22, atk: [150, 210], rocket: 0.35 }, // armour back on, plus bursts
+  { life: 40, armour: 0, mixed: true, warn: 22, atk: [120, 170], rocket: 0.35 }, // everything
 ];
 
 export function bossCfg(phase) {

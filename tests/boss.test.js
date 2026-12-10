@@ -11,19 +11,19 @@ test('boss: three phases, armour only in phase 2', () => {
   for (let ph = 1; ph <= 3; ph++) eq(bossCfg(ph).boss, true);
 });
 
-test('boss: phase 1 rapid blobs, phase 2 adds bursts, phase 3 everything', () => {
+test('boss: phase 1 rapid blobs, phase 2 adds bursts, phase 3 everything; rockets in all three', () => {
   const rng = mulberry32(1);
   const kinds = (ph) => {
     const seen = new Set();
     for (let i = 0; i < 300; i++) {
       const p = planAttack(bossCfg(ph), rng);
-      seen.add(p.length > 1 ? 'burst' : p[0].kind === 'bottle2' ? 'bottle' : p[0].kind);
+      seen.add(p[0].kind.startsWith('rocket') ? 'rocket' : p.length > 1 ? 'burst' : p[0].kind === 'bottle2' ? 'bottle' : p[0].kind);
     }
     return [...seen].sort();
   };
-  eq(kinds(1), ['blob']);
-  eq(kinds(2), ['blob', 'burst']);
-  eq(kinds(3), ['blob', 'bottle', 'burst']);
+  eq(kinds(1), ['blob', 'rocket']);
+  eq(kinds(2), ['blob', 'burst', 'rocket']);
+  eq(kinds(3), ['blob', 'bottle', 'burst', 'rocket']);
   assert(bossCfg(1).atk[1] < 150, 'phase 1 attacks come faster than a normal fight');
   eq(bossCfg(3).warn, 22);
 });

@@ -478,6 +478,26 @@ export function drawBlob(ctx, b, t) {
   ctx.beginPath(); ctx.arc(b.x + b.w * 0.35, b.y + b.h * 0.35, 3, 0, Math.PI * 2); ctx.fill();
 }
 
+// Apple's rocket: a grey body with a red nose pointing left and a flame behind.
+export function drawRocket(ctx, b, t) {
+  const cy = b.y + b.h / 2;
+  ctx.fillStyle = `rgba(255,${150 + Math.round(60 * Math.sin(t * 0.8))},40,0.85)`;
+  ctx.beginPath(); ctx.moveTo(b.x + b.w - 4, cy - 5); ctx.lineTo(b.x + b.w + 14, cy); ctx.lineTo(b.x + b.w - 4, cy + 5); ctx.fill();
+  ctx.fillStyle = '#9aa3ad'; rr(ctx, b.x + 10, b.y + 2, b.w - 14, b.h - 4, 4); ctx.fill();
+  ctx.fillStyle = '#d94040';
+  ctx.beginPath(); ctx.moveTo(b.x + 12, b.y + 2); ctx.lineTo(b.x, cy); ctx.lineTo(b.x + 12, b.y + b.h - 2); ctx.fill();
+  ctx.fillStyle = '#5b6470'; ctx.fillRect(b.x + b.w - 10, b.y, 6, b.h);
+}
+
+// A flashing arrow at the screen's right edge, at the height the next rocket will fly.
+export function drawRocketWarn(ctx, y, t) {
+  if (Math.floor(t / 5) % 2) return;
+  const cy = y + 9;
+  ctx.fillStyle = '#ff3b3b';
+  ctx.beginPath(); ctx.moveTo(W - 44, cy); ctx.lineTo(W - 16, cy - 16); ctx.lineTo(W - 16, cy + 16); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+}
+
 export function drawShield(ctx, b, t) {
   ctx.save();
   ctx.globalAlpha = 0.35 + 0.1 * Math.sin(t * 0.3);

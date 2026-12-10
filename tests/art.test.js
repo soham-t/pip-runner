@@ -157,3 +157,10 @@ test('art: the shield energy bar and the tip banner draw; a locked bar looks dif
   const t = canvas(); art.drawTip(t, 'Hold C to shield');
   assert(painted(t, 300, 236, 360, 40), 'tip drew nothing');
 });
+
+test('art: a rocket and its warning marker draw', () => {
+  const c = canvas(); art.drawRocket(c, { x: 100, y: 120, w: 44, h: 18 }, 0);
+  assert(painted(c, 90, 110, 80, 40), 'rocket drew nothing');
+  const m = canvas(); art.drawRocketWarn(m, 396, 0);
+  assert(painted(m, 900, 380, 60, 50), 'warning marker drew nothing');
+});
