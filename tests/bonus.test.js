@@ -2,7 +2,7 @@ import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import { W, H, GROUND_Y, PX_PER_M, PIP_X, GRUMBLE_W, PIP_W } from '../js/constants.js';
 import { BONUS_FRAMES, BONUS_HOP, createBonus, bonusSupports } from '../js/bonus.js';
-import { createWorld, generateUntil, maxGapWidth, clearRange, layLanding, chainReact, CHAIN_PIT, FULL_JUMP } from '../js/world.js';
+import { createWorld, generateUntil, maxGapWidth, clearRange, layLanding, landingStats, simulateDrop, LANDING_CLEAR, chainReact, CHAIN_PIT, FULL_JUMP } from '../js/world.js';
 import { levelAtX, levelStartX, levelSpec, GATE_PX, LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
 import { headless, step } from './headless.js';
 
@@ -247,4 +247,43 @@ test('bonus: an unsteered drop gets through every landing set without losing a l
       if (grumbles.length) assert(st.punched > punched, `${tag}: no stomp`);
     }
   }
+});
+
+test('bonus: nothing but the landing set lies between the drop and the end of the clear ground (real game)', () => {
+  for (const n of [13, 16, 20]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const tag = `level ${n} seed ${seed}`;
+      const r = headless(seed);
+      r.game.debug.jumpTo(n, 120);
+      const st = r.st;
+      st.nextFightAt = Infinity;
+      st.world.doors.push({ x: st.scrollX + st.pip.x, y: st.pip.y, w: 48, h: 64, used: false });
+      step(r);
+      st.pip.y = H + 1;
+      step(r);
+      const w = st.world;
+      const left0 = st.scrollX + st.pip.x;
+      const ls = [...w.obstacles, ...w.gaps].filter((o) => o.landing);
+      const end = Math.max(...ls.map((o) => o.x + (o.w ?? 0)));
+      for (const o of [...w.obstacles, ...w.gaps, ...w.steps, ...w.platforms]) {
+        if (o.x + (o.w ?? 0) > left0 && o.x < end + LANDING_CLEAR) assert(o.landing, `${tag}: foreign piece at ${o.x}`);
+      }
+    }
+  }
+});
+
+test('bonus: accepted landing sets pass at four speeds and the fallback never fires', () => {
+  const before = landingStats.fallbacks;
+  for (let n = 4; n <= 20; n++) {
+    for (let seed = 1; seed <= 8; seed++) {
+      const w = createWorld(mulberry32(seed), { leveled: true });
+      const speed = levelSpec(n).speed;
+      layLanding(w, 100000, n, speed);
+      const obs = w.obstacles.filter((o) => o.landing && o.type === 'grumble');
+      for (const d of [0, 0.1, 0.2, 0.3]) {
+        assert(simulateDrop(obs, [], 100000, speed + d).ok, `level ${n} seed ${seed} +${d}`);
+      }
+    }
+  }
+  eq(landingStats.fallbacks, before);
 });

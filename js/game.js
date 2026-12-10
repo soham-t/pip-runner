@@ -394,13 +394,13 @@ export function createGame(ctx, input, { onGameOver }) {
   function endBonus() {
     s.bonus = null;
     const w = s.world;
-    clearRange(w, s.scrollX - 200, s.scrollX + C.W + 200);
     moveTo(C.PIP_X);
     s.pip.y = -s.pip.h;
     s.pip.vy = 0;
     s.pip.onGround = false;
     const end = layLanding(w, s.scrollX + C.PIP_X, s.level, s.speed);
-    clearRange(w, end, end + LANDING_CLEAR);
+    // Everything that isn't the landing set goes, all the way to the end of the clear ground.
+    clearRange(w, s.scrollX - 200, end + LANDING_CLEAR, (o) => o.landing);
     w.nextX = Math.max(w.nextX, s.scrollX + C.W + 200, end + LANDING_CLEAR);
   }
 

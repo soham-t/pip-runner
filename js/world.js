@@ -296,8 +296,8 @@ export function clearHazardsBeyond(world, x) {
 }
 
 // Empties a stretch of the course (used where Pip comes back from a bonus stage).
-export function clearRange(world, a, b) {
-  const outside = (o) => o.x + (o.w ?? 0) <= a || o.x >= b;
+export function clearRange(world, a, b, keep = () => false) {
+  const outside = (o) => keep(o) || o.x + (o.w ?? 0) <= a || o.x >= b;
   for (const k of ['gaps', 'steps', 'obstacles', 'platforms', 'items', 'doors', 'coins']) world[k] = world[k].filter(outside);
 }
 
@@ -324,6 +324,7 @@ export function supportsAt(world, left, right) {
 }
 
 // ---------- the drop back from a sky stage (spec §5.2) ----------
+export const landingStats = { fallbacks: 0 }; // test signal: times layLanding found no fair set
 export const LANDING_CLEAR = 400; // clear ground after a landing set
 const shrink4 = (b) => ({ x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 });
 
@@ -361,7 +362,7 @@ export function simulateDrop(obstacles, gaps, left0, speed) {
 }
 
 // One candidate landing set, or null if an unsteered drop would not get through it at this speed
-// and at speed + 0.3 (a level-up easing in mid-fall; plan ruling R5). easiest: touching Grumbles only.
+// and at speed + 0.1, + 0.2 and + 0.3 (a level-up easing in mid-fall; plan ruling R5). easiest: touching Grumbles only.
 function landingSet(rng, left0, count, speed, cr, easiest) {
   const cx = left0 + speed * fallFrames(GROUND_Y - GRUMBLE_H) + PIP_W / 2; // Pip's centre as his feet reach a Grumble's top
   const obstacles = [];
@@ -370,7 +371,7 @@ function landingSet(rng, left0, count, speed, cr, easiest) {
     if (i > 0) x += GRUMBLE_W + (easiest || rng() < 0.5 ? 0 : PIP_W + 24 + rng() * 40);
     obstacles.push({ ...makeObstacle('grumble', x, { lv: null }), landing: true });
   }
-  const runs = [speed, speed + 0.3].map((s) => simulateDrop(obstacles, [], left0, s));
+  const runs = [0, 0.1, 0.2, 0.3].map((d) => speed + d).map((s) => simulateDrop(obstacles, [], left0, s));
   if (!runs.every((run) => run.ok)) return null;
   const landX = Math.max(...runs.map((run) => run.landX));
   const last = obstacles[obstacles.length - 1];
@@ -403,5 +404,7 @@ export function layLanding(world, left0, level, speed) {
     world.gaps.push(...set.gaps);
     return set.end;
   }
-  throw new Error(`no fair landing set at level ${level}`); // touching Grumbles always pass
+  // Never expected (touching Grumbles always pass). Flat, clear ground is always a way through.
+  landingStats.fallbacks++;
+  return left0 + speed * fallFrames(GROUND_Y) + PIP_W;
 }
