@@ -25,6 +25,8 @@ let session = createSession();
 let player = sanitizeName(store.getItem(LAST_NAME_KEY));
 let lastRun = null;
 let showingFire = false;
+let runStartedAt = 0;
+const SKIP_GUARD_MS = 400; // ignore the key/click that started the run
 
 const game = createGame(canvas.getContext('2d'), input, { onGameOver });
 if (new URLSearchParams(location.search).has('debug')) window.pip = { game, session: () => session };
@@ -95,6 +97,7 @@ function beginRun() {
   show(null);
   input.clear();
   document.activeElement?.blur?.();
+  runStartedAt = performance.now();
   game.start(player);
 }
 
@@ -178,12 +181,18 @@ async function endSession() {
 
 // ---------- wiring ----------
 $('btn-play').addEventListener('click', startFromNameScreen);
-$('player-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') startFromNameScreen(); });
+$('player-name').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  e.stopPropagation(); // don't let the same Enter reach the skip-intro listener
+  startFromNameScreen();
+});
 $('btn-again').addEventListener('click', beginRun);
 $('btn-switch').addEventListener('click', openNameScreen);
 $('btn-end').addEventListener('click', endSession);
-window.addEventListener('keydown', () => { if (game.phase === 'intro') game.skipIntro(); });
-canvas.addEventListener('pointerdown', () => { if (game.phase === 'intro') game.skipIntro(); });
+const canSkipIntro = () => game.phase === 'intro' && performance.now() - runStartedAt > SKIP_GUARD_MS;
+window.addEventListener('keydown', () => { if (canSkipIntro()) game.skipIntro(); });
+canvas.addEventListener('pointerdown', () => { if (canSkipIntro()) game.skipIntro(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.phase === 'run' && !game.paused) togglePause();
 });
