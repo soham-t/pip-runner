@@ -3,7 +3,7 @@ import { createBody, startJump, stepBody, aabb, punchBox, stomps } from './physi
 import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats } from './terrain.js';
-import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, POWER_FRAMES, BOOST_EVERY } from './fight.js';
+import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY } from './fight.js';
 import { createApple, appleUpdate, appleBox, appleHit } from './apple.js';
 import { computeScore } from './scores.js';
 import { mulberry32, randInt } from './rng.js';
@@ -80,7 +80,7 @@ export function createGame(ctx, input, { onGameOver }) {
       level: 1, theme: 0, themeFrom: null, themeT: 0,
       speedFrom: levelSpec(1).speed, speedTo: levelSpec(1).speed, speedT: SPEED_EASE, levelPop: null,
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
-      shots: [], capsules: [], power: 0, boostCd: Infinity, shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
+      shots: [], capsules: [], gun: 0, capCd: Infinity, shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
       fight: 'none', fightT: 0, apple: null, fightLevel: 1, boss: null, champion: false,
@@ -529,20 +529,22 @@ export function createGame(ctx, input, { onGameOver }) {
   }
 
   function fire() {
-    const power = s.power > 0;
-    s.bullets.push(power
-      ? { x: s.pip.x + s.pip.w + 14, y: s.pip.y + C.GUN_Y_OFFSET - 2, w: 18, h: 9, power }
-      : { x: s.pip.x + s.pip.w + 18, y: s.pip.y + C.GUN_Y_OFFSET, w: 12, h: 5, power });
-    s.shotCd = toFrames(C.SHOT_COOLDOWN_MS); // same rate whether tapping or holding
+    s.bullets.push(...fireVolley(s.gun, s.pip));
+    s.shotCd = GUN_TIERS[s.gun].cd; // same rate whether tapping or holding
     sfx.shot();
   }
 
   function updateBullets() {
-    for (const b of s.bullets) b.x += C.BULLET_SPEED;
+    for (const b of s.bullets) { b.x += C.BULLET_SPEED; if (b.vy) b.y += b.vy; }
+    for (const b of s.bullets) { // the high Spread bullet can shoot a lobbed bottle out of the air
+      if (!b.high || b.dead) continue;
+      const hit = s.shots.find((sh) => sh.kind === 'bottle' && !sh.dead && aabb(b, sh));
+      if (hit) { hit.dead = true; b.dead = true; sfx.clang(); sparkle(hit.x, hit.y, '#9fd8ff'); }
+    }
     if (s.apple && s.apple.state === 'fight') {
       const ab = appleBox(s.apple, s.pip.x);
       for (const b of s.bullets) {
-        const res = !b.dead && aabb(b, ab) ? appleHit(s.apple, b.power ? 2 : 1, b.power ? 1.5 : 1) : false;
+        const res = !b.dead && aabb(b, ab) ? appleHit(s.apple, b.dmg ?? 1, b.push ?? 1) : false;
         if (res) {
           b.dead = true;
           if (res !== 'hit') plates(ab, res === 'armourBroken');
@@ -573,15 +575,23 @@ export function createGame(ctx, input, { onGameOver }) {
     sfx.appleShot();
   }
 
+  // A hit from Apple's shots: a life (unless Pip is still invulnerable) and, with it, a gun tier.
+  function hurtByApple() {
+    const lives = s.lives;
+    loseLife(false);
+    if (s.lives < lives) s.gun = Math.max(0, s.gun - 1);
+  }
+
   function updateShots() {
     const p = pipBox();
     const shield = s.shielding ? shieldBox(s.pip) : null;
     const block = (sh) => { sh.dead = true; sfx.clang(); sparkle(sh.x, sh.y, '#9fd8ff'); };
     for (const sh of s.shots) {
+      if (sh.dead) continue; // popped by a bullet this frame
       if (sh.kind === 'blob') {
         sh.x -= BLOB_SPEED;
         if (shield && aabb(shield, sh)) block(sh);
-        else if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#2ecc71'); loseLife(false); }
+        else if (aabb(shrink(p, 4), sh)) { sh.dead = true; burst(sh, '#2ecc71'); hurtByApple(); }
         continue;
       }
       const landed = stepBottle(sh);
@@ -592,17 +602,22 @@ export function createGame(ctx, input, { onGameOver }) {
       if (shield && Math.abs(sh.tx - pipCx) <= SPLASH_R + 30) { block(sh); continue; }
       burst({ x: sh.tx - 20, y: C.GROUND_Y - 30, w: 40, h: 20 }, '#2ecc71');
       sfx.splat();
-      if (aabb(shrink(p, 4), splashBox(sh.tx))) loseLife(false);
+      if (aabb(shrink(p, 4), splashBox(sh.tx))) hurtByApple();
     }
     s.shots = s.shots.filter((sh) => !sh.dead && sh.x + sh.w > -20);
   }
 
   function updateCapsules() {
-    if (s.power > 0) s.power--;
     const p = pipBox();
+    const cap = s.apple ? s.apple.cfg.gunCap ?? 0 : 0;
     for (const c of s.capsules) {
       c.x -= 3;
-      if (!c.taken && aabb(p, c)) { c.taken = true; s.power = POWER_FRAMES; sfx.power(); sparkle(c.x, c.y, '#ffb347'); }
+      if (!c.taken && aabb(p, c)) {
+        c.taken = true;
+        s.gun = Math.min(s.gun + 1, cap);
+        sfx.power();
+        sparkle(c.x, c.y, '#ffb347');
+      }
     }
     s.capsules = s.capsules.filter((c) => !c.taken && c.x + c.w > -30);
   }
@@ -629,14 +644,15 @@ export function createGame(ctx, input, { onGameOver }) {
         s.fight = 'fight';
         s.apple = createApple(s.rng, s.boss ? bossCfg(s.boss.phase) : levelSpec(s.fightLevel).apple);
         if (s.apple.cfg.shoots) s.apple.atk = createAttacks(s.rng, s.apple.cfg);
-        s.boostCd = s.apple.cfg.boosters ? randInt(s.rng, BOOST_EVERY[0], BOOST_EVERY[1]) : Infinity;
+        s.gun = 0; // every fight starts with the Blaster
+        s.capCd = s.apple.cfg.gunCap > 0 ? CAPSULE_FIRST : Infinity;
         s.banner = null;
       }
     } else if (s.fight === 'fight') {
       const a = s.apple;
-      if (a.state === 'fight' && --s.boostCd <= 0) {
+      if (a.state === 'fight' && s.gun < (a.cfg.gunCap ?? 0) && --s.capCd <= 0) {
         s.capsules.push(createCapsule());
-        s.boostCd = randInt(s.rng, BOOST_EVERY[0], BOOST_EVERY[1]);
+        s.capCd = randInt(s.rng, CAPSULE_EVERY[0], CAPSULE_EVERY[1]);
       }
       if (a.atk && a.state === 'fight') for (const kind of attackStep(a.atk, a.cfg, s.rng)) throwShot(kind);
       const ev = appleUpdate(a, s.pip.x);
@@ -661,11 +677,11 @@ export function createGame(ctx, input, { onGameOver }) {
         s.apple = null;
         s.bullets = [];
         s.shots = [];
-        s.capsules = []; s.boostCd = Infinity;
+        s.capsules = []; s.capCd = Infinity; s.gun = 0;
         w.spawnHazards = true;
         s.nextFightAt = nextFight(s.fightLevel + 1);
       }
-      if (ev.includes('down')) { // the boss loses a phase: a breather and a booster, or the crash
+      if (ev.includes('down')) { // the boss loses a phase: a breather and a capsule, or the crash
         s.shots = [];
         if (a.atk) { a.atk.queue = []; a.atk.aiming = false; }
         if (s.boss.phase < 3) {
@@ -805,7 +821,7 @@ export function createGame(ctx, input, { onGameOver }) {
         briefcase: s.phase !== 'victory', // it fell out in the crash; Pip has it now
       });
     }
-    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, glow: s.power > 0 });
+    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0, glow: s.gun >= 4 });
     if (s.phase === 'victory') art.drawBriefcase(ctx, s.pip.x + s.pip.w - 4, s.pip.y + 24);
     if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
@@ -817,7 +833,7 @@ export function createGame(ctx, input, { onGameOver }) {
     if (isFighting() && s.apple.state === 'fight') {
       const a = s.apple;
       art.drawAppleLife(ctx, a.life / a.maxLife, {
-        armour: a.maxArmour ? a.armour / a.maxArmour : null, power: s.power / POWER_FRAMES, phase: s.boss ? s.boss.phase : 0,
+        armour: a.maxArmour ? a.armour / a.maxArmour : null, phase: s.boss ? s.boss.phase : 0,
       });
     }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);

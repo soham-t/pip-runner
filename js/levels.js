@@ -85,6 +85,14 @@ export function bonusTune(n) {
   };
 }
 
+// The best gun tier capsules can reach in each level's fight (spec §4.1).
+export function gunCap(n) {
+  if (n <= 2) return 0;
+  if (n <= 6) return 2;
+  if (n <= 12) return 3;
+  return 4;
+}
+
 export function levelSpec(n) {
   const world = Math.floor((n - 1) / 2);
   const id = WORLDS[world].id;
@@ -99,6 +107,7 @@ export function levelSpec(n) {
     speed: +(4 + 0.3 * (n - 1)).toFixed(2),
     course: COURSE_TUNE[n - 1],
     bonus: bonusTune(n),
+    gunCap: gunCap(n),
     stepCap,
     pool: n >= 17 ? 'lava' : n >= 13 ? 'water' : null,
     floatKinds: FLOATS[id] ?? [],
@@ -112,7 +121,7 @@ export function levelSpec(n) {
       armour: APPLE_TUNE[n - 1].armour,
       mixed: n >= 13,
       warn: n >= 17 ? 22 : 30,
-      boosters: n >= 3,
+      gunCap: gunCap(n),
       atk: [150, 210],
     },
   };
@@ -131,5 +140,5 @@ export const BOSS_PHASES = [
 ];
 
 export function bossCfg(phase) {
-  return { ...levelSpec(LEVEL_COUNT).apple, ...BOSS_PHASES[phase - 1], shoots: true, boosters: true, boss: true };
+  return { ...levelSpec(LEVEL_COUNT).apple, ...BOSS_PHASES[phase - 1], shoots: true, gunCap: 4, boss: true };
 }

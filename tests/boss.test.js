@@ -35,7 +35,7 @@ test('boss: at the 10 km mark the fortress arena starts and the boss warns', () 
   eq(r.st.level, 20, 'there is no level 21');
 });
 
-test('boss: emptying a phase gives a breather back at the start distance with a booster, then the next phase', () => {
+test('boss: emptying a phase gives a breather back at the start distance with a capsule, then the next phase', () => {
   const r = headless();
   const a = bossFight(r);
   const st = r.st;
@@ -43,7 +43,7 @@ test('boss: emptying a phase gives a breather back at the start distance with a 
   a.life = 0;
   step(r, 3);
   eq(a.state, 'breather');
-  assert(st.capsules.length >= 1, 'a booster drops');
+  assert(st.capsules.length >= 1, 'a capsule drops');
   step(r, 178);
   eq(a.state, 'fight');
   eq(st.boss.phase, 2);
@@ -144,4 +144,18 @@ test('boss: no pits are laid once the carpet is crashing, and Pip mid-jump lands
   r.game.update();
   eq(r.game.phase, 'victory');
   eq([st.pip.onGround, st.pip.y + st.pip.h, st.pip.vy], [true, GROUND_Y, 0]);
+});
+
+test('boss: the gun tier carries through the phases; the breather still drops a capsule', () => {
+  const r = headless();
+  const a = bossFight(r);
+  const st = r.st;
+  eq(st.gun, 0);
+  st.gun = 3;
+  a.life = 0;
+  step(r, 3);
+  eq(a.state, 'breather');
+  assert(st.capsules.length >= 1, 'a capsule drops');
+  for (let i = 0; i < 200 && a.state !== 'fight'; i++) step(r);
+  eq([st.boss.phase, st.gun], [2, 3]);
 });

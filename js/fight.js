@@ -1,5 +1,5 @@
 // Apple's attacks and Pip's shield. Pure state helpers on plain objects; game.js wires them up.
-import { W, GROUND_Y } from './constants.js';
+import { W, GROUND_Y, GUN_Y_OFFSET, SHOT_COOLDOWN_MS, FRAME_MS } from './constants.js';
 import { randInt } from './rng.js';
 
 export const BLOB_SPEED = 7;
@@ -73,10 +73,36 @@ export function splashBox(tx) {
   return { x: tx - SPLASH_R, y: GROUND_Y - SPLASH_R, w: 2 * SPLASH_R, h: SPLASH_R };
 }
 
-export const POWER_FRAMES = 360;
-export const BOOST_EVERY = [420, 540];
+// Pip's gun (spec §4.1). cd: frames between trigger pulls; dmg and push (pushback multiplier) per bullet.
+export const GUN_TIERS = [
+  { name: 'Blaster', cd: Math.round(SHOT_COOLDOWN_MS / FRAME_MS), dmg: 1, push: 1 },
+  { name: 'Rapid', cd: 7, dmg: 1, push: 1 },
+  { name: 'Double', cd: 7, dmg: 1, push: 1 },
+  { name: 'Spread', cd: 7, dmg: 1, push: 1 },
+  { name: 'Power', cd: 7, dmg: 2, push: 1.5 },
+];
+export const MAX_TIER = GUN_TIERS.length - 1;
+const RISE = -1; // px a frame the high Spread bullet climbs: enough to meet a falling bottle
 
-// A power capsule floating in from the right at jump height.
+// The bullets one trigger pull fires at `tier`, from Pip's gun. Tiers 0-1: one bullet; 2: two,
+// 12 px apart; 3-4: high (rising, can pop bottles), mid and low. Tier 4's bullets are flaming.
+export function fireVolley(tier, pip) {
+  const { dmg, push } = GUN_TIERS[tier];
+  const power = tier === MAX_TIER;
+  const x = pip.x + pip.w + (power ? 14 : 18);
+  const y = pip.y + GUN_Y_OFFSET - (power ? 2 : 0);
+  const bullet = (dy, vy = 0) => ({ x, y: y + dy, w: power ? 18 : 12, h: power ? 9 : 5, vy, dmg, push, power, high: vy < 0 });
+  if (tier <= 1) return [bullet(0)];
+  if (tier === 2) return [bullet(-6), bullet(6)];
+  return [bullet(-8, RISE), bullet(0), bullet(8)];
+}
+
+// Gun capsules (spec §4.1): the first floats in this many fight frames after Apple lands, then one
+// every CAPSULE_EVERY frames while the gun is below the level's cap.
+export const CAPSULE_FIRST = 120;
+export const CAPSULE_EVERY = [240, 330];
+
+// A gun capsule floating in from the right at jump height.
 export function createCapsule() {
   return { x: W + 10, y: GROUND_Y - 120, w: 26, h: 26 };
 }

@@ -1,16 +1,16 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
-import { levelSpec, fightAtM, LEVEL_M } from '../js/levels.js';
+import { levelSpec, fightAtM, LEVEL_M, bossCfg } from '../js/levels.js';
 import { createWorld, generateUntil, clearHazardsBeyond, maxGapWidth, widthSpeedAt } from '../js/world.js';
-import { GROUND_Y, PX_PER_M } from '../js/constants.js';
-import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, POWER_FRAMES } from '../js/fight.js';
+import { GROUND_Y, PX_PER_M, H } from '../js/constants.js';
+import { createAttacks, attackStep, BLOB_SPEED, planAttack, createBottle, stepBottle, BURST_GAP, BOTTLE_FRAMES, SPLASH_R, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY } from '../js/fight.js';
 import { createApple, appleUpdate, appleBox } from '../js/apple.js';
 import { headless, step, fightAt, clearCourse } from './headless.js';
 
 test('fights: Apple comes better prepared level by level', () => {
   const A = (n) => levelSpec(n).apple;
   eq([4, 5].map((n) => A(n).shoots), [false, true]);
-  eq([2, 3].map((n) => A(n).boosters), [false, true]);
+  eq([2, 3].map((n) => A(n).gunCap), [0, 2]);
   for (let n = 1; n <= 20; n++) {
     eq(A(n).armour > 0, [9, 11, 13, 15, 17, 18, 19, 20].includes(n), `armour at level ${n}`);
     if (n > 1) assert(A(n).creep >= A(n - 1).creep, `creep never drops (level ${n})`);
@@ -265,27 +265,116 @@ test('fights: a bottle splash costs a life; the shield or walking away avoids it
   assert(SPLASH_R === 40);
 });
 
-test('fights: boosters float in from level 3 fights, 420-540 frames apart', () => {
-  const { st } = duelAt(3);
-  assert(st.boostCd >= 400 && st.boostCd <= 540, `first booster in ${st.boostCd} frames`);
-  const two = duelAt(2);
-  eq(two.st.boostCd, Infinity, 'none in level 2');
+const give = (r) => { r.st.capsules.push({ x: r.st.pip.x, y: r.st.pip.y, w: 26, h: 26 }); step(r); };
+
+test('fights: gun caps by level: none before 3, then tiers 2, 3 and 4', () => {
+  eq([1, 2, 3, 6, 7, 12, 13, 20].map((n) => levelSpec(n).gunCap), [0, 0, 2, 2, 3, 3, 4, 4]);
+  eq([2, 3, 7, 13].map((n) => levelSpec(n).apple.gunCap), [0, 2, 3, 4]);
+  eq([1, 2, 3].map((ph) => bossCfg(ph).gunCap), [4, 4, 4]);
 });
 
-test('fights: a booster gives 6 s of power shots: 2 damage, 1.5x pushback, refreshed by another', () => {
-  const { r, a, st } = duelAt(3);
-  st.capsules.push({ x: st.pip.x, y: st.pip.y, w: 26, h: 26 });
+test('fights: no capsules in levels 1-2; from level 3 the first comes 120 frames after Apple lands, then every 240-330', () => {
+  eq(duelAt(2).st.capCd, Infinity);
+  const { r, st } = duelAt(3);
+  eq(st.capCd, CAPSULE_FIRST);
+  step(r, CAPSULE_FIRST - 1);
+  eq(st.capsules.length, 0);
   step(r);
-  eq(st.power, POWER_FRAMES);
-  r.input.press('action');
-  step(r, 2);
-  assert(st.bullets.some((b) => b.power), 'power bullets');
-  r.input.release('action');
-  const life = a.life;
-  for (let i = 0; i < 80 && a.life === life; i++) step(r);
-  eq(life - a.life, 2, 'a power shot takes 2 life');
-  step(r, 100);
-  st.capsules.push({ x: st.pip.x, y: st.pip.y, w: 26, h: 26 });
-  step(r);
-  eq(st.power, POWER_FRAMES, 'refreshed');
+  eq(st.capsules.length, 1);
+  assert(st.capCd >= CAPSULE_EVERY[0] && st.capCd <= CAPSULE_EVERY[1], `next capsule in ${st.capCd}`);
+});
+
+test('fights: a capsule raises the gun one tier, up to the level cap', () => {
+  for (const [n, cap] of [[3, 2], [7, 3], [13, 4]]) {
+    const { r, st } = duelAt(n);
+    eq(st.gun, 0, `level ${n} fight starts at tier 0`);
+    for (let i = 1; i <= 5; i++) { give(r); eq(st.gun, Math.min(i, cap), `level ${n} after ${i} capsules`); }
+  }
+});
+
+test('fights: each tier\'s volley', () => {
+  const pip = { x: 180, y: 404, w: 36, h: 56 };
+  eq(GUN_TIERS.map((t) => t.cd), [11, 7, 7, 7, 7]);
+  eq(GUN_TIERS.map((t) => t.name), ['Blaster', 'Rapid', 'Double', 'Spread', 'Power']);
+  eq([0, 1, 2, 3, 4].map((t) => fireVolley(t, pip).length), [1, 1, 2, 3, 3]);
+  const two = fireVolley(2, pip);
+  eq(two[1].y - two[0].y, 12, 'Double: stacked 12 px apart');
+  const spread = fireVolley(3, pip);
+  eq(spread.map((b) => b.high), [true, false, false], 'one high bullet');
+  assert(spread[0].vy < 0, 'the high bullet rises');
+  assert(fireVolley(4, pip).every((b) => b.power && b.dmg === 2 && b.push === 1.5), 'Power: flaming, 2 damage, 1.5x pushback');
+  eq(fireVolley(0, pip)[0], { x: 234, y: 430, w: 12, h: 5, vy: 0, dmg: 1, push: 1, power: false, high: false }, 'the Blaster bullet is today\'s');
+});
+
+test('fights: Rapid fires every 7 frames instead of 11', () => {
+  const pulls = (tier) => {
+    const { r, st } = duelAt(4);
+    st.gun = tier;
+    r.input.press('action');
+    let n = 0;
+    for (let i = 0; i < 77; i++) { const before = st.shotCd; step(r); if (st.shotCd > before) n++; }
+    return n;
+  };
+  eq([pulls(0), pulls(1)], [7, 11]);
+});
+
+test('fights: every bullet that lands counts: Double takes 2 life, Power 6', () => {
+  for (const [tier, dmg] of [[2, 2], [4, 6]]) {
+    const { r, a, st } = duelAt(13);
+    a.armour = 0; a.life = 40; a.atk.cd = 1e9; a.gap = 300;
+    st.gun = tier;
+    r.input.press('action'); step(r); r.input.release('action');
+    for (let i = 0; i < 40 && st.bullets.length; i++) step(r);
+    eq(40 - a.life, dmg, `tier ${tier}`);
+  }
+});
+
+test('fights: a hit from Apple drops the gun one tier, never below 0; a hit while invulnerable drops nothing', () => {
+  const { r, a, st } = duelAt(5);
+  a.atk.cd = 1e9;
+  st.gun = 2; st.lives = 3; st.invuln = 0;
+  const blob = () => st.shots.push({ kind: 'blob', x: st.pip.x + 10, y: st.pip.y + 20, w: 18, h: 14 });
+  blob(); live(r, 1);
+  eq([st.lives, st.gun], [2, 1], 'first hit: a life and a tier');
+  blob(); live(r, 1);
+  eq([st.lives, st.gun], [2, 1], 'still invulnerable: nothing lost');
+  st.invuln = 0; st.gun = 0;
+  blob(); live(r, 1);
+  eq([st.lives, st.gun], [1, 0], 'tier 0 stays 0');
+});
+
+test('fights: falling into an arena pit costs a life but keeps the gun tier', () => {
+  const { r, st } = duelAt(7);
+  st.gun = 3; st.lives = 3;
+  st.pip.y = H + 1;
+  st.pip.onGround = false;
+  live(r, 1);
+  eq([st.lives, st.gun], [2, 3]);
+});
+
+test('fights: the high Spread bullet shoots a bottle out of the air; other bullets fly past it', () => {
+  for (const high of [true, false]) {
+    const { r, a, st } = duelAt(13);
+    a.atk.cd = 1e9;
+    const bottle = createBottle(appleBox(a, st.pip.x), st.pip.x);
+    st.shots.push(bottle);
+    const b = fireVolley(3, st.pip)[high ? 0 : 1];
+    b.x = bottle.x - 14 + 2;
+    b.y = bottle.y + 4 - b.vy;
+    st.bullets.push(b);
+    live(r, 1);
+    eq(st.shots.includes(bottle), !high, high ? 'the high bullet pops the bottle' : 'a mid bullet flies past');
+  }
+});
+
+test('fights: each fight starts with the Blaster again', () => {
+  const r = headless();
+  const a = fightAt(r, 7);
+  const st = r.st;
+  st.gun = 3;
+  a.life = 0;
+  for (let i = 0; i < 400 && st.fight !== 'none'; i++) step(r);
+  eq([st.fight, st.gun, st.capsules.length], ['none', 0, 0]);
+  fightAt(r, 8);
+  eq(st.gun, 0);
 });
