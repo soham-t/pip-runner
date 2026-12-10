@@ -1,0 +1,373 @@
+import * as C from './constants.js';
+import { createBody, startJump, stepBody, aabb, punchBox } from './physics.js';
+import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond } from './world.js';
+import { createApple, appleUpdate, appleBox, appleHit, nextFightTarget } from './apple.js';
+import { computeScore } from './scores.js';
+import { mulberry32 } from './rng.js';
+import * as art from './art.js';
+import { sfx } from './audio.js';
+
+export const INTRO_FRAMES = 240;
+const WARN_MIN_FRAMES = 120;
+const BANNER_FRAMES = 150;
+const END_FRAMES = 70;
+const toFrames = (ms) => Math.round(ms / C.FRAME_MS);
+const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
+
+export function createGame(ctx, input, { onGameOver }) {
+  let s = null;
+
+  const game = {
+    paused: false,
+    get phase() { return s ? s.phase : 'idle'; },
+    debug: { get state() { return s; } },
+    start(player, seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) {
+      s = newRun(player, seed);
+      game.paused = false;
+    },
+    skipIntro() { if (s && s.phase === 'intro') s.skip = true; },
+    isFighting,
+    update() {
+      if (!s || game.paused) return;
+      s.clock++;
+      if (s.phase === 'intro') tickIntro();
+      else if (s.phase === 'run') tickRun();
+      else if (s.phase === 'dying' || s.phase === 'poisoned') tickEnding();
+    },
+    render() { draw(); },
+  };
+
+  function newRun(player, seed) {
+    const rng = mulberry32(seed);
+    return {
+      phase: 'intro', t: 0, clock: 0, skip: false, player, rng,
+      world: createWorld(rng),
+      scrollX: 0, speed: C.SPEED_START,
+      pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
+      lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
+      coins: 0, punched: 0, banknotes: 0, fights: 0,
+      fight: 'none', fightT: 0, apple: null, nextFightAt: nextFightTarget(rng, true, 0),
+      bullets: [], notes: [], particles: [], banner: null, cause: null,
+    };
+  }
+
+  const level = () => Math.floor(s.scrollX / C.PX_PER_M / C.SPEED_STEP_M);
+  const pipBox = () => ({ x: s.pip.x, y: s.pip.y, w: s.pip.w, h: s.pip.h });
+  const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, distanceM: s.scrollX / C.PX_PER_M });
+
+  function isFighting() {
+    return !!(s && s.fight === 'fight' && s.apple && (s.apple.state === 'enter' || s.apple.state === 'fight'));
+  }
+
+  // ---------- phases ----------
+  function tickIntro() {
+    s.t++;
+    const pressed = input.consume('jump') || input.consume('action');
+    if (pressed || s.skip || s.t >= INTRO_FRAMES) {
+      s.phase = 'run';
+      s.t = 0;
+      input.clear();
+    }
+  }
+
+  function tickRun() {
+    s.t++;
+    const w = s.world;
+    const p = s.pip;
+    s.speed = Math.min(C.SPEED_MAX, C.SPEED_START + C.SPEED_STEP * level());
+    s.scrollX += s.speed;
+    generateUntil(w, s.scrollX + C.W + 400, s.speed);
+    prune(w, s.scrollX - 200);
+
+    const fighting = isFighting();
+    if (input.consume('jump') && startJump(p)) sfx.jump();
+    const tapped = input.consume('action');
+    if (s.punchT > 0) s.punchT--;
+    if (s.punchCd > 0) s.punchCd--;
+    if (s.shotCd > 0) s.shotCd--;
+    if (fighting) {
+      if (tapped) s.fireQueued = true;
+      if (s.shotCd === 0 && (s.fireQueued || input.isHeld('action'))) { fire(s.fireQueued); s.fireQueued = false; }
+    } else if (tapped && s.punchCd === 0) {
+      s.punchT = toFrames(C.PUNCH_ACTIVE_MS);
+      s.punchCd = toFrames(C.PUNCH_COOLDOWN_MS);
+      sfx.punch();
+    }
+
+    const left = s.scrollX + p.x;
+    stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
+    if (p.y > C.H) {
+      loseLife(true);
+      if (s.phase !== 'run') return;
+      respawn();
+    }
+    if (s.invuln > 0) s.invuln--;
+
+    collideObstacles();
+    collectCoins();
+    updateNotes();
+    updateBullets();
+    tickParticles();
+    updateFight();
+    if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
+  }
+
+  function tickEnding() {
+    tickParticles();
+    if (s.phase === 'dying') {
+      s.pip.vy = Math.min(s.pip.vy + 0.6, 14);
+      s.pip.y += s.pip.vy;
+    }
+    s.t++;
+    if (s.t >= END_FRAMES) {
+      s.phase = 'over';
+      onGameOver({ player: s.player, ...totals(), score: computeScore(totals()), endedAt: new Date().toISOString() }, s.cause);
+    }
+  }
+
+  // ---------- run helpers ----------
+  function loseLife(force) {
+    if (!force && s.invuln > 0) return;
+    s.lives--;
+    s.invuln = toFrames(C.INVULN_MS);
+    sfx.hurt();
+    if (s.lives <= 0) {
+      s.phase = 'dying';
+      s.t = 0;
+      s.cause = force ? 'fall' : 'hit';
+      s.pip.vy = -8;
+      sfx.over();
+    }
+  }
+
+  function respawn() {
+    const p = s.pip;
+    const center = s.scrollX + p.x + p.w / 2;
+    const g = gapAt(s.world, center) || s.world.gaps.filter((q) => q.x < center).pop();
+    if (g) s.scrollX += Math.max(0, g.x + g.w + 40 - center);
+    p.y = C.GROUND_Y - p.h;
+    p.vy = 0;
+    p.onGround = true;
+    if (s.apple && s.apple.state === 'fight') s.apple.gap = C.APPLE_START_GAP;
+  }
+
+  function collideObstacles() {
+    const p = pipBox();
+    const fist = s.punchT > 0 ? punchBox(s.pip) : null;
+    for (const o of s.world.obstacles) {
+      if (!o.alive) continue;
+      if (o.type === 'barrel') {
+        if (o.x - s.scrollX < C.W + 20) o.active = true;
+        if (o.active) { o.x += o.vx; o.rot -= (s.speed + C.BARREL_ROLL) / C.BARREL_R; }
+      }
+      const box = { x: o.x - s.scrollX, y: o.y, w: o.w, h: o.h };
+      if (box.x > C.W || box.x + box.w < 0) continue;
+      if (fist && o.punchable && aabb(fist, box)) {
+        o.alive = false;
+        s.punched++;
+        burst(box, o.type === 'wall' ? '#b5552b' : '#8e44ad');
+        sfx.smash();
+        continue;
+      }
+      if (!o.hitPip && aabb(shrink(p, 4), shrink(box, 4))) {
+        o.hitPip = true;
+        if (o.punchable) { o.alive = false; burst(box, '#777777'); }
+        loseLife(false);
+      }
+    }
+  }
+
+  function collectCoins() {
+    const p = pipBox();
+    for (const c of s.world.coins) {
+      if (c.taken) continue;
+      const sx = c.x - s.scrollX;
+      if (sx < -20 || sx > C.W + 20) continue;
+      if (aabb(p, { x: sx - C.COIN_R, y: c.y - C.COIN_R, w: C.COIN_R * 2, h: C.COIN_R * 2 })) {
+        c.taken = true;
+        s.coins++;
+        sfx.coin();
+        sparkle(sx, c.y, '#ffd23f');
+      }
+    }
+  }
+
+  function updateNotes() {
+    const p = pipBox();
+    for (const n of s.notes) {
+      if (!n.landed) {
+        n.vy += 0.4;
+        n.x += n.vx;
+        n.y += n.vy;
+        if (!n.lost && n.y >= C.GROUND_Y - 8) {
+          if (gapAt(s.world, n.x)) n.lost = true;
+          else { n.y = C.GROUND_Y - 8; n.landed = true; }
+        }
+      }
+      if (aabb(p, { x: n.x - s.scrollX - 11, y: n.y - 6, w: 22, h: 12 })) {
+        n.taken = true;
+        s.banknotes++;
+        sfx.note();
+        sparkle(n.x - s.scrollX, n.y, '#6fcf97');
+      }
+    }
+    s.notes = s.notes.filter((n) => !n.taken && n.y < C.H + 20 && n.x - s.scrollX > -40);
+  }
+
+  function fire(tapped) {
+    s.bullets.push({ x: s.pip.x + s.pip.w + 18, y: s.pip.y + 26, w: 12, h: 5 });
+    s.shotCd = toFrames(tapped ? C.SHOT_COOLDOWN_MS : C.SHOT_HOLD_COOLDOWN_MS);
+    sfx.shot();
+  }
+
+  function updateBullets() {
+    for (const b of s.bullets) b.x += C.BULLET_SPEED;
+    if (s.apple && s.apple.state === 'fight') {
+      const ab = appleBox(s.apple);
+      for (const b of s.bullets) {
+        if (!b.dead && aabb(b, ab) && appleHit(s.apple)) {
+          b.dead = true;
+          s.notes.push({ x: s.scrollX + ab.x + ab.w / 2, y: ab.y + 40, vx: -1.5, vy: -6, landed: false, lost: false, taken: false });
+          sfx.hit();
+          sparkle(ab.x, b.y, '#ffd23f');
+        }
+      }
+    }
+    s.bullets = s.bullets.filter((b) => !b.dead && b.x < C.W);
+  }
+
+  function updateFight() {
+    const w = s.world;
+    if (s.fight === 'none') {
+      if (s.coins >= s.nextFightAt) {
+        s.fight = 'warn';
+        s.fightT = 0;
+        w.spawnHazards = false;
+        clearHazardsBeyond(w, s.scrollX + C.W);
+        s.banner = { text: '⚠ APPLE IS BACK!', until: null };
+        sfx.warn();
+      }
+    } else if (s.fight === 'warn') {
+      s.fightT++;
+      const pipFront = s.scrollX + C.PIP_X - 10;
+      const ahead = w.obstacles.some((o) => o.alive && o.x + o.w > pipFront);
+      if (s.fightT >= WARN_MIN_FRAMES && !ahead) {
+        s.fight = 'fight';
+        s.apple = createApple(s.rng);
+        s.banner = null;
+      }
+    } else if (s.fight === 'fight') {
+      const a = s.apple;
+      const ab = appleBox(a);
+      const ev = appleUpdate(a, s.rng, !!gapAt(w, s.scrollX + ab.x + ab.w / 2));
+      if (ev.includes('reached')) {
+        s.phase = 'poisoned';
+        s.t = 0;
+        s.cause = 'apple';
+        burst(pipBox(), '#2ecc71');
+        sfx.over();
+        return;
+      }
+      if (ev.includes('flee')) {
+        s.fights++;
+        sfx.laugh();
+        s.banner = { text: 'Apple got away!  +100', until: s.clock + BANNER_FRAMES };
+      }
+      if (ev.includes('gone')) {
+        s.fight = 'none';
+        s.apple = null;
+        s.bullets = [];
+        w.spawnHazards = true;
+        s.nextFightAt = s.coins + nextFightTarget(s.rng, false, level());
+      }
+    }
+  }
+
+  function burst(box, color) {
+    for (let i = 0; i < 14; i++) {
+      s.particles.push({ x: box.x + box.w / 2, y: box.y + box.h / 2, vx: (Math.random() - 0.5) * 8, vy: -Math.random() * 7, life: 40, maxLife: 40, size: 6, color });
+    }
+  }
+
+  function sparkle(x, y, color) {
+    for (let i = 0; i < 6; i++) {
+      s.particles.push({ x, y, vx: (Math.random() - 0.5) * 4, vy: -Math.random() * 3, life: 20, maxLife: 20, size: 3, color });
+    }
+  }
+
+  function tickParticles() {
+    for (const q of s.particles) { q.x += q.vx; q.y += q.vy; q.vy += 0.3; q.life--; }
+    s.particles = s.particles.filter((q) => q.life > 0);
+  }
+
+  // ---------- drawing ----------
+  function pipPose() {
+    if (s.phase === 'poisoned') return 'poisoned';
+    if (isFighting()) return 'gun';
+    if (s.punchT > 0) return 'punch';
+    if (!s.pip.onGround) return 'jump';
+    return 'run';
+  }
+
+  function drawIntro() {
+    const t = s.t;
+    const caseX = C.PIP_X + 70;
+    let ax = null;
+    let facing = 'left';
+    let carrying = false;
+    if (t >= 60 && t < 120) ax = C.W + 20 - (C.W + 20 - (caseX + 10)) * ((t - 60) / 60);
+    else if (t >= 120 && t < 140) ax = caseX + 10;
+    else if (t >= 140) { ax = caseX + 10 + (t - 140) * 9; facing = 'right'; carrying = true; }
+    if (!carrying) art.drawBriefcase(ctx, caseX, C.GROUND_Y - 18);
+    if (ax !== null && ax < C.W + 60) {
+      art.drawApple(ctx, { x: ax, y: C.GROUND_Y - C.APPLE_H, w: C.APPLE_W, h: C.APPLE_H }, { facing, t: s.clock, briefcase: carrying });
+    }
+    art.drawPip(ctx, pipBox(), { pose: 'idle', t: s.clock });
+    if (t >= 140) art.drawSpeech(ctx, C.PIP_X + 10, s.pip.y - 14, 'Stop, thief!');
+    art.drawHint(ctx, 'Press any key or tap to skip');
+  }
+
+  function draw() {
+    if (!s) {
+      art.drawBackground(ctx, 0);
+      art.drawGround(ctx, 0, []);
+      return;
+    }
+    const sx = s.scrollX;
+    art.drawBackground(ctx, sx);
+    art.drawGround(ctx, sx, s.world.gaps);
+    if (s.phase === 'intro') { drawIntro(); return; }
+    const onScreen = (x, w) => x + w > -40 && x < C.W + 40;
+    for (const p of s.world.platforms) {
+      if (onScreen(p.x - sx, p.w)) art.drawPlatform(ctx, { x: p.x - sx, y: p.y, w: p.w, h: p.h });
+    }
+    for (const c of s.world.coins) {
+      if (!c.taken && onScreen(c.x - sx, 0)) art.drawCoin(ctx, c.x - sx, c.y, s.clock + c.x * 0.05);
+    }
+    for (const o of s.world.obstacles) {
+      if (!o.alive || !onScreen(o.x - sx, o.w)) continue;
+      const b = { x: o.x - sx, y: o.y, w: o.w, h: o.h };
+      if (o.type === 'spikes') art.drawSpikes(ctx, b);
+      else if (o.type === 'barrel') art.drawBarrel(ctx, b, o.rot);
+      else if (o.type === 'wall') art.drawWall(ctx, b);
+      else art.drawGrumble(ctx, b, s.clock);
+    }
+    for (const n of s.notes) art.drawBanknote(ctx, n.x - sx, n.y, s.clock);
+    for (const b of s.bullets) art.drawBullet(ctx, b);
+    if (s.apple) {
+      art.drawApple(ctx, appleBox(s.apple), {
+        facing: s.apple.state === 'flee' ? 'right' : 'left',
+        t: s.clock,
+        raised: s.apple.state === 'fight',
+      });
+    }
+    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run' });
+    art.drawParticles(ctx, s.particles);
+    art.drawHud(ctx, { score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M });
+    if (isFighting() && s.apple.state === 'fight') art.drawDangerBar(ctx, 1 - s.apple.gap / C.APPLE_START_GAP);
+    if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
+    if (game.paused) art.drawPaused(ctx);
+  }
+
+  return game;
+}
