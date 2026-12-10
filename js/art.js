@@ -1,4 +1,5 @@
 import { W, H, GROUND_Y, COIN_R } from './constants.js';
+import { POWERUP_FRAMES } from './powerups.js';
 
 // ---------- pixel sprites (12 columns, drawn at 4 px per pixel) ----------
 const PIP_PAL = {
@@ -106,8 +107,15 @@ function label(ctx, text, x, y, align = 'left', size = 22, color = '#ffffff') {
 }
 
 // ---------- characters ----------
-export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false } = {}) {
+export function drawPip(ctx, box, { pose = 'run', t = 0, flashing = false, rainbow = false } = {}) {
   if (flashing && Math.floor(t / 4) % 2 === 0) return;
+  if (rainbow) {
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = `hsl(${(t * 12) % 360}, 90%, 60%)`;
+    rr(ctx, box.x - 8, box.y - 8, box.w + 16, box.h + 16, 12); ctx.fill();
+    ctx.restore();
+  }
   const green = pose === 'poisoned';
   const jumping = pose === 'jump';
   const moving = pose === 'run' || pose === 'gun' || pose === 'punch';
@@ -492,8 +500,36 @@ function heart(ctx, x, y) {
   ctx.fill();
 }
 
-export function drawHud(ctx, { score, coins, lives, distanceM, level = 1 }) {
+const POWER_COLORS = { magnet: '#e5484d', double: '#ffcc33', star: '#ffe14d', heart: '#ff5c8a' };
+const POWER_GLYPH = { magnet: 'U', double: '2×', star: '★', heart: '♥' };
+
+export function drawPowerup(ctx, x, y, kind, t) {
+  const bob = Math.sin(t * 0.1) * 3;
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath(); ctx.arc(x, y + bob, 19, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = POWER_COLORS[kind];
+  ctx.beginPath(); ctx.arc(x, y + bob, 15, 0, Math.PI * 2); ctx.fill();
+  ctx.font = 'bold 16px "Trebuchet MS", system-ui, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#1b1b1b'; ctx.fillText(POWER_GLYPH[kind], x, y + bob + 1);
+}
+
+// Active power-up: its icon with a ring that empties as the timer runs out.
+function powerIcon(ctx, x, y, kind, frac) {
+  drawPowerup(ctx, x, y, kind, 0);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
+}
+
+export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo = null, powers = null }) {
   label(ctx, `SCORE ${score}`, 20, 16);
+  if (combo && combo.chain > 0) label(ctx, `COMBO ${combo.chain} ×${combo.mult}`, 230, 16, 'left', 22, '#7cff6b');
+  if (powers) {
+    let x = 34;
+    for (const k of ['magnet', 'double', 'star']) {
+      if (powers[k] > 0) { powerIcon(ctx, x, 132, k, powers[k] / POWERUP_FRAMES[k]); x += 46; }
+    }
+  }
   drawCoin(ctx, 32, 60, 0);
   label(ctx, `× ${coins}`, 48, 49);
   label(ctx, `LV ${level}`, 20, 82, 'left', 20, '#ffe08a');

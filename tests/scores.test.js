@@ -126,3 +126,7 @@ test('scores: every saved session is added to the browser copy once', () => {
   st.setItem(ALL_TIME_KEY, '{oops');
   eq(loadAllTime(st), []);
 });
+
+test('scores: with points, the score is floor(metres) + points', () => {
+  eq(computeScore({ distanceM: 1234.9, points: 560, coins: 4, punched: 2, banknotes: 3, fights: 1 }), 1234 + 560);
+});

@@ -1,11 +1,12 @@
 import {
   GROUND_Y, PLATFORM_Y, PLATFORM_H, COIN_R, PIP_W, PIP_H, WALL_W, WALL_H, GRUMBLE_W, GRUMBLE_H,
-  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES,
+  SPIKE_W, SPIKE_H, BARREL_R, BARREL_ROLL, REACT_FRAMES, PX_PER_M,
 } from './constants.js';
 import { jumpProfile } from './physics.js';
 import { randRange, randInt } from './rng.js';
 import { stepBlocks, poolLayout, FLOAT_TOP, BOBBING } from './terrain.js';
 import { levelSpec, levelAtX, levelStartX, LEVEL_COUNT, GATE_PX } from './levels.js';
+import { rollPowerup, nextItemM } from './powerups.js';
 
 export const FULL_JUMP = jumpProfile(true);
 export const PUNCHABLE = new Set(['wall', 'grumble']);
@@ -35,6 +36,7 @@ export function createWorld(rng, { leveled = false } = {}) {
     rng, leveled, clock: 0, nextX: 700,
     gaps: [], steps: [], obstacles: [], coins: [], platforms: [], items: [], doors: [],
     spawnHazards: true,
+    nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
   };
 }
 
@@ -90,6 +92,19 @@ function addSegment(world, g) {
 function after(world, end, g) {
   const factor = g.lv ? g.lv.spacing : 1;
   world.nextX = end + hazardSpacing(g.speed) * factor + world.rng() * g.speed * 60;
+  if (g.lv) placeExtras(world, end, world.nextX);
+}
+
+export const inGate = (x, margin) => Math.abs(x - Math.round(x / LEVEL_PX) * LEVEL_PX) < GATE_HALF + margin;
+
+// Power-ups (and, from Task 6, sky doors) go in the clear run between two segments.
+export function placeExtras(world, a, b) {
+  if (!world.spawnHazards) return;
+  const mid = (a + b) / 2;
+  if (a >= world.nextItemX && !inGate(mid, 40)) {
+    world.items.push({ x: mid - 15, y: GROUND_Y - 130, w: 30, h: 30, kind: rollPowerup(world.rng), taken: false });
+    world.nextItemX = a + nextItemM(world.rng) * PX_PER_M;
+  }
 }
 
 function addCoinRun(world) {

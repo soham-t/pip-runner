@@ -3,7 +3,8 @@ import { POINTS } from './constants.js';
 const pad = (n) => String(n).padStart(2, '0');
 
 export function computeScore(r) {
-  return Math.floor(r.distanceM)
+  if (Number.isFinite(r.points)) return Math.floor(r.distanceM) + r.points;
+  return Math.floor(r.distanceM) // runs saved before points existed
     + POINTS.coin * r.coins
     + POINTS.punch * r.punched
     + POINTS.banknote * r.banknotes

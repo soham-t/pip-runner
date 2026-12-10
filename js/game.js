@@ -9,6 +9,9 @@ import * as art from './art.js';
 import { sfx } from './audio.js';
 import { levelAt, levelSpec, LEVEL_M } from './levels.js';
 import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
+import {
+  MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
+} from './powerups.js';
 import { introBeat, introEvents, INTRO_FRAMES, CASE_X } from './intro.js';
 
 export { INTRO_FRAMES };
@@ -69,6 +72,7 @@ export function createGame(ctx, input, { onGameOver }) {
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
       lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
+      points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
       fight: 'none', fightT: 0, apple: null, nextFightAt: nextFightTarget(rng, true, 0),
       bullets: [], notes: [], particles: [], banner: null, cause: null,
     };
@@ -76,7 +80,7 @@ export function createGame(ctx, input, { onGameOver }) {
 
   const distanceM = () => s.scrollX / C.PX_PER_M;
   const pipBox = () => ({ x: s.pip.x, y: s.pip.y, w: s.pip.w, h: s.pip.h });
-  const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, distanceM: s.scrollX / C.PX_PER_M });
+  const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, points: s.points, distanceM: s.scrollX / C.PX_PER_M });
 
   function isFighting() {
     return !!(s && s.fight === 'fight' && s.apple && (s.apple.state === 'enter' || s.apple.state === 'fight'));
@@ -134,11 +138,15 @@ export function createGame(ctx, input, { onGameOver }) {
 
     collideObstacles();
     collectCoins();
+    collectItems();
     updateNotes();
     updateBullets();
     tickParticles();
     checkLevel();
     tickLevelFx();
+    tickPowers(s.powers);
+    comboTick(s.combo);
+    if (s.comboPop && ++s.comboPop.t > 60) s.comboPop = null;
     updateFight();
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
   }
@@ -196,6 +204,7 @@ export function createGame(ctx, input, { onGameOver }) {
   // ---------- run helpers ----------
   function loseLife(force) {
     if (!force && s.invuln > 0) return;
+    comboReset(s.combo);
     s.lives--;
     s.invuln = toFrames(C.INVULN_MS);
     sfx.hurt();
@@ -217,6 +226,42 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function walk(dir) {
     if (dir) moveTo(Math.min(C.PIP_MAX_X, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
+  }
+
+  // ---------- points, combo, power-ups ----------
+  function addPoints(base) { s.points += base * comboMult(s.combo.chain); }
+
+  function comboStep() {
+    if (!comboAdd(s.combo)) return;
+    s.comboPop = { text: `×${comboMult(s.combo.chain)}!`, t: 0 };
+    sfx.combo();
+  }
+
+  function addCoins(n) {
+    s.coins += n;
+    comboStep();
+    addPoints(C.POINTS.coin * n);
+  }
+
+  function scorePunch(box, color) {
+    s.punched++;
+    comboStep();
+    addPoints(C.POINTS.punch);
+    burst(box, color);
+    sfx.smash();
+  }
+
+  function collectItems() {
+    const p = pipBox();
+    for (const it of s.world.items) {
+      if (it.taken || !aabb(p, { x: it.x - s.scrollX, y: it.y, w: it.w, h: it.h })) continue;
+      it.taken = true;
+      const got = grantPowerup(s.powers, it.kind, s.lives);
+      s.lives = got.lives;
+      if (got.coins) { s.coins += got.coins; s.points += got.coins * C.POINTS.coin; }
+      sfx.powerup();
+      sparkle(it.x - s.scrollX + 15, it.y + 15, '#ffffff');
+    }
   }
 
   // Step faces are solid: running into one shoves Pip back along the screen. Shoved off the left
@@ -271,9 +316,12 @@ export function createGame(ctx, input, { onGameOver }) {
       if (box.x > C.W || box.x + box.w < 0) continue;
       if (fist && o.punchable && aabb(fist, box)) {
         o.alive = false;
-        s.punched++;
-        burst(box, o.type === 'wall' ? '#b5552b' : '#8e44ad');
-        sfx.smash();
+        scorePunch(box, o.type === 'wall' ? '#b5552b' : '#8e44ad');
+        continue;
+      }
+      if (s.powers.star > 0 && aabb(shrink(p, 4), shrink(box, 4))) {
+        o.alive = false;
+        scorePunch(box, '#ffd23f');
         continue;
       }
       if (!o.hitPip && aabb(shrink(p, 4), shrink(box, 4))) {
@@ -286,13 +334,21 @@ export function createGame(ctx, input, { onGameOver }) {
 
   function collectCoins() {
     const p = pipBox();
+    const cx = s.scrollX + p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
     for (const c of s.world.coins) {
       if (c.taken) continue;
+      if (s.powers.magnet > 0 && Math.hypot(c.x - cx, c.y - cy) < MAGNET_R) {
+        const d = Math.hypot(c.x - cx, c.y - cy) || 1;
+        const pull = Math.min(d, 12 + s.speed);
+        c.x += ((cx - c.x) / d) * pull;
+        c.y += ((cy - c.y) / d) * pull;
+      }
       const sx = c.x - s.scrollX;
       if (sx < -20 || sx > C.W + 20) continue;
       if (aabb(p, { x: sx - C.COIN_R, y: c.y - C.COIN_R, w: C.COIN_R * 2, h: C.COIN_R * 2 })) {
         c.taken = true;
-        s.coins++;
+        addCoins(s.powers.double > 0 ? 2 : 1);
         sfx.coin();
         sparkle(sx, c.y, '#ffd23f');
       }
@@ -314,6 +370,7 @@ export function createGame(ctx, input, { onGameOver }) {
       if (aabb(p, { x: n.x - s.scrollX - 11, y: n.y - 6, w: 22, h: 12 })) {
         n.taken = true;
         s.banknotes++;
+        addPoints(C.POINTS.banknote);
         sfx.note();
         sparkle(n.x - s.scrollX, n.y, '#6fcf97');
       }
@@ -376,6 +433,7 @@ export function createGame(ctx, input, { onGameOver }) {
       }
       if (ev.includes('flee')) {
         s.fights++;
+        s.points += C.POINTS.fight;
         sfx.laugh();
         s.banner = { text: 'Apple got away!  +100', until: s.clock + BANNER_FRAMES };
       }
@@ -455,6 +513,9 @@ export function createGame(ctx, input, { onGameOver }) {
     for (const c of s.world.coins) {
       if (!c.taken && onScreen(c.x - sx, 0)) art.drawCoin(ctx, c.x - sx, c.y, s.clock + c.x * 0.05);
     }
+    for (const it of s.world.items) {
+      if (!it.taken && onScreen(it.x - sx, it.w)) art.drawPowerup(ctx, it.x - sx + it.w / 2, it.y + it.h / 2, it.kind, s.clock);
+    }
     for (const o of s.world.obstacles) {
       if (!o.alive || !onScreen(o.x - sx, o.w)) continue;
       const b = { x: o.x - sx, y: o.y, w: o.w, h: o.h };
@@ -473,9 +534,13 @@ export function createGame(ctx, input, { onGameOver }) {
         carpet: true,
       });
     }
-    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run' });
+    art.drawPip(ctx, pipBox(), { pose: pipPose(), t: s.clock, flashing: s.invuln > 0 && s.phase === 'run', rainbow: s.powers.star > 0 });
     art.drawParticles(ctx, s.particles);
-    art.drawHud(ctx, { score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level });
+    art.drawHud(ctx, {
+      score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level,
+      combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
+    });
+    if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
     if (isFighting() && s.apple.state === 'fight') art.drawAppleLife(ctx, s.apple.life / s.apple.maxLife);
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
     if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);
