@@ -124,11 +124,14 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       st.tips[key] = true;
       texts.push(text);
     }
-    // One after another, so each fits the canvas. The first waits out the level pop, which hides tips.
-    for (const text of texts) {
-      if (st.tip) st.tipQueue.push(text);
-      else st.tip = { text, until: st.clock + POP_FRAMES + TIP_FRAMES };
-    }
+    for (const text of texts) addTip(st, text); // one after another, so each fits the canvas
+  }
+  // Every tip, weather or move, goes through one queue: shown now, or after the one showing. A tip's
+  // time runs only while it is visible, and the level pop hides tips, so a pop still up adds its frames.
+  const popLeft = (st) => (st.levelPop ? POP_FRAMES - st.levelPop.t : 0);
+  function addTip(st, text) {
+    if (st.tip) st.tipQueue.push(text);
+    else st.tip = { text, until: st.clock + popLeft(st) + TIP_FRAMES };
   }
   const clampX = (x) => Math.min(C.W / 2 - s.pip.w, Math.max(C.PIP_MIN_X, x));
   // Effects run only in the run proper: never in a fight (from its warning on), a sky stage or the intro.
@@ -240,7 +243,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     updateFight();
     syncWeather(); // a fight that began this frame switches the weather off now, not next frame
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
-    if (s.tip && s.clock > s.tip.until) s.tip = s.tipQueue.length ? { text: s.tipQueue.shift(), until: s.clock + TIP_FRAMES } : null;
+    if (s.tip && s.clock > s.tip.until) { s.tip = null; if (s.tipQueue.length) addTip(s, s.tipQueue.shift()); }
   }
 
   function tickEnding() {
@@ -329,6 +332,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     if (n !== s.look) { s.lookFrom = s.look; s.look = n; s.lookT = 0; }
     s.weather = createWeather(s.weatherRng, n, s.weather); // the old wind holds until Pip lands
     s.levelPop = { n, name: spec.worldName, t: 0, label: weatherLabel(n) };
+    if (s.tip) s.tip.until += POP_FRAMES; // the pop hides the tip showing now: it keeps its full time
     weatherTips(s);
     confetti();
     sfx.levelUp();
@@ -436,7 +440,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
   function showTip(key, text) {
     if (s.tips[key]) return;
     s.tips[key] = true;
-    s.tip = { text, until: s.clock + TIP_FRAMES };
+    addTip(s, text);
   }
 
   function addCoins(n) {

@@ -236,3 +236,26 @@ test('weather-play: after a level-up the tip is on screen for its full 240 frame
   for (let i = 0; i < 600; i++) { step(r, 1); if (st.tip && !st.levelPop) shown++; }
   assert(shown >= 235 && shown <= 245, `tip visible for ${shown} frames`);
 });
+
+// Final review I1: in a run from level 1 the first bird and the first wind both come at level 2. On
+// seeds 4 and 8 the bird arrives while the wind tip waits out the level pop. Every tip goes through
+// one queue, and its time runs only while it is visible (the pop hides tips), so both get it all.
+test('weather-play: from level 1, the wind tip and the crouch tip each show for their full time at level 2', () => {
+  for (const seed of [4, 8]) {
+    const r = headless(seed);
+    const st = r.st;
+    for (let n = 0; st.level < 2 && n < 20000; n++) { st.nextFightAt = Infinity; step(r, 1); }
+    eq(st.level, 2, `seed ${seed}: reached level 2`);
+    const shown = new Map();
+    for (let i = 0; i < 1200; i++) {
+      st.nextFightAt = Infinity;
+      step(r, 1);
+      if (st.tip && !st.levelPop) shown.set(st.tip.text, (shown.get(st.tip.text) ?? 0) + 1);
+    }
+    assert(st.tips.crouch, `seed ${seed}: no bird came, so the test proves nothing`);
+    const wind = shown.get('Wind pushes your jumps: watch the arrow') ?? 0;
+    const crouch = shown.get('↓ to crouch') ?? 0;
+    assert(wind >= 238 && wind <= 242, `seed ${seed}: the wind tip was visible ${wind} frames`);
+    assert(crouch >= 238 && crouch <= 242, `seed ${seed}: the crouch tip was visible ${crouch} frames`);
+  }
+});
