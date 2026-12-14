@@ -1,5 +1,6 @@
 import { test, assert } from './harness.js';
-import { THEMES, drawBackdrop, drawScene, drawTerrain } from '../js/themes.js';
+import { THEMES, LOOKS, drawBackdrop, drawLevelBackdrop, drawScene, drawTerrain } from '../js/themes.js';
+import { WEATHER } from '../js/weather.js';
 import { GROUND_Y } from '../js/constants.js';
 
 function canvas() {
@@ -22,19 +23,19 @@ test('themes: all 10 backdrops paint the sky and look different', () => {
 });
 
 test('themes: the crossfade sits between the two backdrops', () => {
-  const a = canvas(); drawBackdrop(a, 0, 0, 0);
-  const b = canvas(); drawBackdrop(b, 2, 0, 0);
-  const m = canvas(); drawScene(m, 0, 2, 0.5, 0, 0);
+  const a = canvas(); drawLevelBackdrop(a, 1, 0, 0);
+  const b = canvas(); drawLevelBackdrop(b, 5, 0, 0);
+  const m = canvas(); drawScene(m, 1, 5, 0.5, 0, 0);
   const mid = px(m, 480, 30);
   assert(mid !== px(a, 480, 30) && mid !== px(b, 480, 30), 'half-way colour differs from both ends');
-  const end = canvas(); drawScene(end, 0, 2, 1, 0, 0);
+  const end = canvas(); drawScene(end, 1, 5, 1, 0, 0);
   assert(px(end, 480, 30) === px(b, 480, 30), 'fully faded = new backdrop');
 });
 
 test('themes: fading into the night world blends the moon, not just the sky', () => {
-  const a = canvas(); drawBackdrop(a, 0, 0, 0);
-  const b = canvas(); drawBackdrop(b, 2, 0, 0);
-  const m = canvas(); drawScene(m, 0, 2, 0.5, 0, 0);
+  const a = canvas(); drawLevelBackdrop(a, 1, 0, 0);
+  const b = canvas(); drawLevelBackdrop(b, 5, 0, 0);
+  const m = canvas(); drawScene(m, 1, 5, 0.5, 0, 0);
   const [x, y] = [780, 90]; // on the moon, clear of the meadow sun
   const mid = px(m, x, y);
   assert(px(b, x, y) !== px(a, x, y), 'test pixel must differ between the two worlds');
@@ -67,4 +68,45 @@ test('themes: water and lava pools are drawn as liquid, not as dark pits', () =>
   const lava = ctx.getImageData(600, GROUND_Y + 40, 1, 1).data;
   assert(water[2] > 150 && water[2] > water[0], `water should be blue, got ${water}`);
   assert(lava[0] > 200 && lava[0] > lava[2], `lava should be red-orange, got ${lava}`);
+});
+
+test('themes: every look id in WEATHER has a look', () => {
+  for (const r of WEATHER) assert(LOOKS[r.look], `no look for ${r.look}`);
+});
+
+test('themes: the two levels of every world look clearly different', () => {
+  for (let world = 0; world < 10; world++) {
+    const a = canvas(); drawLevelBackdrop(a, 2 * world + 1, 1234, 50);
+    const b = canvas(); drawLevelBackdrop(b, 2 * world + 2, 1234, 50);
+    const da = a.getImageData(0, 0, 960, 300).data, db = b.getImageData(0, 0, 960, 300).data;
+    let diff = 0;
+    for (let i = 0; i < da.length; i += 4) diff += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]);
+    const mean = diff / (da.length / 4) / 3;
+    assert(mean >= 12, `world ${world}: levels ${2 * world + 1} and ${2 * world + 2} differ by only ${mean.toFixed(1)} per channel`);
+  }
+});
+
+test('themes: all 20 level looks paint without holes and without throwing', () => {
+  for (let n = 1; n <= 20; n++) {
+    const ctx = canvas();
+    drawLevelBackdrop(ctx, n, 999, 77, 0.8);
+    for (const [x, y] of [[10, 10], [480, 300], [950, 440]]) assert(ctx.getImageData(x, y, 1, 1).data[3] === 255, `level ${n} left a hole at ${x},${y}`);
+  }
+});
+
+test('themes: the level crossfade sits between the two looks', () => {
+  const a = canvas(); drawLevelBackdrop(a, 7, 0, 0);
+  const b = canvas(); drawLevelBackdrop(b, 8, 0, 0);
+  const m = canvas(); drawScene(m, 7, 8, 0.5, 0, 0);
+  const [pa, pb, pm] = [a, b, m].map((c) => c.getImageData(480, 40, 1, 1).data);
+  for (let k = 0; k < 3; k++) assert(pm[k] >= Math.min(pa[k], pb[k]) - 2 && pm[k] <= Math.max(pa[k], pb[k]) + 2, `channel ${k}`);
+});
+
+test('themes: wind leans the weather particles', () => {
+  const a = canvas(); drawLevelBackdrop(a, 6, 0, 40, 0);
+  const b = canvas(); drawLevelBackdrop(b, 6, 0, 40, 1);
+  const da = a.getImageData(0, 0, 960, 460).data, db = b.getImageData(0, 0, 960, 460).data;
+  let same = true;
+  for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 1] !== db[i + 1]) { same = false; break; }
+  assert(!same, 'rain should slant differently with wind');
 });

@@ -12,7 +12,7 @@ import * as art from './art.js';
 import { stepFlyer, DUCK } from './flyers.js';
 import { sfx } from './audio.js';
 import { levelAt, levelStartX, levelSpec, LEVEL_M, LEVEL_COUNT, FIGHT_AT_M, fightAtM, bossCfg } from './levels.js';
-import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
+import { drawScene, drawTerrain, drawLevelBackdrop } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
 } from './powerups.js';
@@ -52,6 +52,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
         s.speed = s.speedFrom = s.speedTo = spec.speed;
         s.speedT = SPEED_EASE;
         s.theme = spec.world; s.themeFrom = null;
+        s.look = n; s.lookFrom = null; s.lookT = 0;
         s.fight = 'none'; s.apple = null; s.bullets = []; s.boss = null;
         s.weather = createWeather(s.weatherRng, n); s.slide = 0; s.walkV = 0;
         s.nextFightAt = nextFight(intoM < FIGHT_AT_M[0] ? n : n + 1);
@@ -87,7 +88,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       phase: n === 1 ? 'intro' : 'run', t: 0, clock: 0, skip: false, player, rng,
       world: createWorld(rng, { leveled: true, startLevel: n }),
       scrollX: levelStartX(n), speed: spec.speed,
-      level: n, startLevel: n, theme: spec.world, themeFrom: null, themeT: 0,
+      level: n, startLevel: n, theme: spec.world, themeFrom: null, themeT: 0, look: n, lookFrom: null, lookT: 0,
       speedFrom: spec.speed, speedTo: spec.speed, speedT: SPEED_EASE,
       levelPop: n === 1 ? null : { n, name: spec.worldName, t: 0 },
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
@@ -322,6 +323,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     s.speedTo = spec.speed;
     s.speedT = 0;
     if (spec.world !== s.theme) { s.themeFrom = s.theme; s.theme = spec.world; s.themeT = 0; }
+    if (n !== s.look) { s.lookFrom = s.look; s.look = n; s.lookT = 0; }
     s.weather = createWeather(s.weatherRng, n, s.weather); // the old wind holds until Pip lands
     s.levelPop = { n, name: spec.worldName, t: 0, label: weatherLabel(n) };
     weatherTips(s);
@@ -333,6 +335,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
   function tickLevelFx() {
     if (s.levelPop && ++s.levelPop.t >= POP_FRAMES) s.levelPop = null;
     if (s.themeFrom !== null && ++s.themeT >= THEME_FADE) s.themeFrom = null;
+    if (s.lookFrom !== null && ++s.lookT >= THEME_FADE) s.lookFrom = null;
   }
 
   function confetti() {
@@ -1014,14 +1017,15 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
 
   function draw() {
     if (!s) {
-      drawBackdrop(ctx, 0, 0, 0);
+      drawLevelBackdrop(ctx, 1, 0, 0);
       drawTerrain(ctx, { gaps: [], steps: [], platforms: [] }, 0, 0, 0);
       return;
     }
     const sx = s.scrollX;
     const arena = s.fight !== 'none';
     const fade = s.themeFrom === null ? 1 : Math.min(1, s.themeT / THEME_FADE);
-    drawScene(ctx, s.themeFrom, s.theme, fade, sx, s.clock);
+    const lookFade = s.lookFrom === null ? 1 : Math.min(1, s.lookT / THEME_FADE);
+    drawScene(ctx, s.lookFrom, s.look, lookFade, sx, s.clock, windNow(s.weather) || 0);
     if (fade < 1) {
       drawTerrain(ctx, s.world, sx, s.themeFrom, s.clock, arena);
       ctx.save(); ctx.globalAlpha = fade; drawTerrain(ctx, s.world, sx, s.theme, s.clock, arena); ctx.restore();

@@ -1,6 +1,7 @@
 // The 10 world backdrops, the ground each one paints, and the crossfade between two worlds.
 import { W, H, GROUND_Y } from './constants.js';
-import { WORLDS } from './levels.js';
+import { WORLDS, levelSpec } from './levels.js';
+import { WEATHER } from './weather.js';
 
 // Stable pseudo-random 0..1 for index i: the same tile always looks the same as it scrolls by.
 const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -248,13 +249,253 @@ export function drawBackdrop(ctx, i, scrollX, t) {
   THEMES[i].back(ctx, scrollX, t);
 }
 
-// from/to are world indexes; f runs 0 → 1 across the fade. from === null means no fade.
-export function drawScene(ctx, from, to, f, scrollX, t) {
-  if (from === null || from === to || f >= 1) { drawBackdrop(ctx, to, scrollX, t); return; }
-  drawBackdrop(ctx, from, scrollX, t);
+// --- Per-level looks (2026-12-14 levels-and-weather spec §4): sky overlay, sun/moon/stars, tint, particles.
+// Everything is a pure function of (look, scrollX, t, wind): no per-frame state, so it is testable.
+// sky: [top, bottom] rgba overlay over the world's own sky; tint: [r, g, b, a] over the whole backdrop;
+// sun: [x, y, r, colour]; moon: [x, y, r]; particles: a kind drawn by PARTICLE; density: how many (<= 80).
+export const LOOKS = {
+  'spring-morning': { sky: ['rgba(255,196,150,0.55)', 'rgba(255,238,214,0.40)'], tint: [255, 214, 170, 0.10], sun: [190, 300, 46, 'rgba(255,236,170,0.95)'], particles: 'butterflies', density: 8 },
+  'breezy-afternoon': { sky: ['rgba(40,130,235,0.62)', 'rgba(170,220,255,0.40)'], tint: null, sun: [760, 70, 40, 'rgba(255,250,200,0.95)'], particles: 'petals', density: 26 },
+  'golden-evening': { sky: ['rgba(255,170,40,0.55)', 'rgba(255,225,130,0.45)'], tint: [255, 190, 80, 0.12], sun: [640, 330, 64, 'rgba(255,240,170,0.9)'], particles: 'sunbeams', density: 5 },
+  'gusty-dusk': { sky: ['rgba(60,30,110,0.78)', 'rgba(190,80,120,0.55)'], tint: [90, 40, 120, 0.22], stars: 24, particles: 'leaves', density: 22 },
+  'starry-night': { sky: ['rgba(4,8,40,0.78)', 'rgba(20,30,90,0.55)'], tint: [10, 20, 80, 0.15], stars: 70, moon: [780, 90, 30], particles: 'fireflies', density: 22 },
+  'night-rain': { sky: ['rgba(30,40,55,0.88)', 'rgba(60,75,95,0.78)'], tint: [40, 60, 80, 0.30], particles: 'rain', density: 70 },
+  'morning-mist': { sky: ['rgba(235,240,245,0.62)', 'rgba(250,250,250,0.55)'], tint: [255, 255, 255, 0.28], sun: [820, 120, 36, 'rgba(255,255,230,0.55)'], particles: 'dust', density: 18 },
+  'heavy-fog': { sky: ['rgba(120,128,138,0.85)', 'rgba(150,156,164,0.80)'], tint: [150, 156, 164, 0.42], particles: null, density: 0 },
+  'blazing-noon': { sky: ['rgba(255,225,120,0.50)', 'rgba(255,250,215,0.55)'], tint: [255, 200, 70, 0.14], sun: [480, 56, 64, 'rgba(255,255,225,0.98)'], particles: 'heat', density: 6 },
+  'sandstorm': { sky: ['rgba(190,120,50,0.82)', 'rgba(220,160,80,0.78)'], tint: [200, 130, 60, 0.34], particles: 'dust', density: 90 },
+  'snowfall': { sky: ['rgba(205,222,240,0.70)', 'rgba(240,246,252,0.55)'], tint: [220,235,255, 0.14], particles: 'snow', density: 60 },
+  'blizzard': { sky: ['rgba(140,160,185,0.88)', 'rgba(200,214,228,0.80)'], tint: [215, 228, 245, 0.40], particles: 'blizzard-snow', density: 100 },
+  'drizzle': { sky: ['rgba(110,130,125,0.72)', 'rgba(170,185,180,0.55)'], tint: [120, 140, 135, 0.20], particles: 'rain', density: 34, rainbow: true },
+  'thunderstorm': { sky: ['rgba(15,20,32,0.90)', 'rgba(45,55,72,0.84)'], tint: [30, 38, 56, 0.40], particles: 'rain', density: 110 },
+  'sea-breeze': { sky: ['rgba(60,190,230,0.58)', 'rgba(200,245,250,0.45)'], tint: null, sun: [150, 80, 40, 'rgba(255,252,210,0.95)'], particles: 'gulls', density: 5 },
+  'stormy-sea': { sky: ['rgba(25,50,64,0.88)', 'rgba(70,98,110,0.80)'], tint: [30, 60, 76, 0.36], particles: 'spray', density: 70 },
+  'ash-fall': { sky: ['rgba(80,70,68,0.80)', 'rgba(130,118,112,0.70)'], tint: [96, 84, 80, 0.30], particles: 'ash', density: 60 },
+  'ember-storm': { sky: ['rgba(100,18,6,0.88)', 'rgba(230,90,20,0.70)'], tint: [200, 50, 10, 0.30], particles: 'embers', density: 80 },
+  'dark-clouds': { sky: ['rgba(48,40,70,0.84)', 'rgba(90,82,112,0.72)'], tint: [60, 52, 84, 0.34], particles: 'leaves', density: 14 },
+  'final-storm': { sky: ['rgba(10,4,20,0.92)', 'rgba(90,20,40,0.82)'], tint: [50, 10, 40, 0.42], particles: 'rain', density: 120 },
+};
+
+// Fixed 0..1 hashes per particle slot, built once so drawing allocates nothing.
+const SLOTS = 130;
+const HASH = new Float32Array(SLOTS * 4);
+for (let i = 0; i < SLOTS; i++) for (let k = 0; k < 4; k++) HASH[i * 4 + k] = rnd(i * 4 + k + 1);
+const mod = (a, m) => ((a % m) + m) % m;
+const rgba = (r, g, b, a) => `rgba(${r},${g},${b},${a})`;
+
+function skyOverlay(ctx, [top, bottom]) {
+  const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  g.addColorStop(0, top); g.addColorStop(1, bottom);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND_Y);
+}
+
+function rainbowArc(ctx) {
+  const cols = ['#ff5a5a', '#ffa64d', '#ffe45a', '#6fd86f', '#58b4ff', '#8a7cff'];
+  ctx.save(); ctx.globalAlpha = 0.22; ctx.lineWidth = 9;
+  cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(520, GROUND_Y + 20, 360 - i * 9, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); });
+  ctx.restore();
+}
+
+// Each painter batches its kind into one path (or a few fills) to stay cheap on phones.
+const PARTICLE = {
+  rain(ctx, n, sx, t, wind) {
+    ctx.strokeStyle = 'rgba(205,222,255,0.55)'; ctx.lineWidth = 1.6; ctx.beginPath();
+    const slant = 5 + wind * 7;
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const sp = 13 + c * 6;
+      const y = mod(b * GROUND_Y + t * sp, GROUND_Y);
+      const x = mod(a * (W + 80) - t * (slant * sp / 14) - sx * 0.3, W + 80) - 40;
+      ctx.moveTo(x, y); ctx.lineTo(x - slant, y + 15);
+    }
+    ctx.stroke();
+  },
+  snow(ctx, n, sx, t, wind, fast) {
+    ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const sp = fast ? 3.4 + c * 2 : 0.9 + c * 0.9;
+      const prog = mod(b * GROUND_Y + t * sp, GROUND_Y) / GROUND_Y;
+      const x = mod(a * W + Math.sin(t * 0.03 + a * 40) * (fast ? 6 : 16) + wind * 70 * prog - (fast ? t * 3 : 0) - sx * (0.2 + c * 0.2), W);
+      const r = fast ? 1.8 + c * 1.4 : 1.6 + c * 2.2;
+      ctx.moveTo(x + r, prog * GROUND_Y); ctx.arc(x, prog * GROUND_Y, r, 0, 6.2832);
+    }
+    ctx.fill();
+  },
+  dust(ctx, n, sx, t, wind) {
+    const storm = n > 40;
+    ctx.fillStyle = storm ? 'rgba(235,190,120,0.55)' : 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const sp = storm ? 6 + c * 5 : 0.4 + c * 0.5;
+      const x = mod(a * W - t * sp - sx * (0.3 + c * 0.3) + wind * 20, W);
+      const y = b * (GROUND_Y - 10) + Math.sin(t * 0.04 + a * 30) * (storm ? 5 : 10);
+      const w = storm ? 5 + c * 9 : 3 + c * 4;
+      ctx.rect(x, y, w, storm ? 1.6 : 3);
+    }
+    ctx.fill();
+  },
+  ash(ctx, n, sx, t, wind) {
+    ctx.fillStyle = 'rgba(205,200,196,0.7)'; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const prog = mod(b * GROUND_Y + t * (0.8 + c * 0.9), GROUND_Y) / GROUND_Y;
+      const x = mod(a * W + Math.sin(t * 0.025 + a * 50) * 22 + wind * 60 * prog - sx * 0.3, W);
+      ctx.rect(x, prog * GROUND_Y, 3 + c * 3, 2 + c * 2);
+    }
+    ctx.fill();
+  },
+  embers(ctx, n, sx, t, wind) {
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = pass ? 'rgba(255,240,150,0.95)' : 'rgba(255,110,30,0.8)';
+      ctx.beginPath();
+      for (let i = pass; i < n; i += 2) {
+        const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+        const prog = mod(b * GROUND_Y + t * (1.1 + c * 1.6), GROUND_Y) / GROUND_Y; // 0 at the ground, 1 at the top
+        const x = mod(a * W + Math.sin(t * 0.05 + a * 60) * 14 + wind * 80 * prog - sx * 0.35, W);
+        const y = GROUND_Y - prog * GROUND_Y;
+        const r = pass ? 1.4 : 2.4 + c * 1.4;
+        ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.2832);
+      }
+      ctx.fill();
+    }
+  },
+  fireflies(ctx, n, sx, t) {
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const blink = Math.max(0, Math.sin(t * 0.06 + c * 40));
+      if (blink < 0.15) continue;
+      const x = mod(a * W + Math.sin(t * 0.02 + b * 30) * 24 - sx * 0.35, W);
+      const y = 220 + b * (GROUND_Y - 260) + Math.cos(t * 0.017 + a * 30) * 14;
+      ctx.fillStyle = rgba(214, 255, 110, (blink * 0.35).toFixed(2)); ctx.fillRect(x - 3, y - 3, 6, 6);
+      ctx.fillStyle = rgba(250, 255, 180, blink.toFixed(2)); ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+  },
+  gulls(ctx, n, sx, t) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const x = mod(a * (W + 200) + t * (0.8 + c) - sx * 0.2, W + 200) - 100;
+      const y = 50 + b * 150 + Math.sin(t * 0.03 + a * 20) * 8;
+      const flap = Math.sin(t * 0.14 + c * 9) * 4;
+      ctx.moveTo(x - 9, y - 3 + flap); ctx.lineTo(x, y + 3); ctx.lineTo(x + 9, y - 3 + flap);
+    }
+    ctx.stroke();
+  },
+  spray(ctx, n, sx, t, wind) {
+    ctx.fillStyle = 'rgba(235,248,255,0.7)'; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const prog = mod(b + t * (0.012 + c * 0.012), 1);
+      const x = mod(a * W - t * (2 + c * 3) + wind * 90 * prog - sx * 0.4, W);
+      const y = GROUND_Y - 10 - Math.sin(prog * Math.PI) * (50 + c * 150);
+      const r = 1.4 + c * 1.8;
+      ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.2832);
+    }
+    ctx.fill();
+  },
+  sunbeams(ctx, n, sx, t) {
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], c = HASH[i * 4 + 2];
+      const x = mod(a * (W + 300) - sx * 0.12, W + 300) - 150;
+      const w = 40 + c * 50, sway = Math.sin(t * 0.01 + i * 2) * 14;
+      ctx.fillStyle = rgba(255, 238, 160, (0.10 + 0.06 * Math.sin(t * 0.02 + i)).toFixed(3));
+      ctx.beginPath(); ctx.moveTo(x + sway, 0); ctx.lineTo(x + w + sway, 0); ctx.lineTo(x + w - 190, GROUND_Y); ctx.lineTo(x - 190, GROUND_Y); ctx.closePath(); ctx.fill();
+    }
+  },
+  heat(ctx, n, sx, t) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const y = GROUND_Y - 14 - i * 16;
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= W; x += 24) ctx.lineTo(x, y + Math.sin(x * 0.05 + t * 0.08 + i * 1.7 + sx * 0.01) * 3);
+    }
+    ctx.stroke();
+  },
+  butterflies(ctx, n, sx, t) {
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const x = mod(a * W + t * (0.5 + c * 0.5) + Math.sin(t * 0.03 + b * 20) * 30 - sx * 0.4, W);
+      const y = 250 + b * 160 + Math.sin(t * 0.045 + a * 20) * 22;
+      const flap = 1 + Math.sin(t * 0.3 + c * 20) * 0.7;
+      ctx.fillStyle = ['#ff9ec4', '#ffd75e', '#9ed0ff', '#ffffff'][i % 4];
+      ctx.fillRect(x - 5, y - 3 * flap, 4, 6 * flap); ctx.fillRect(x + 1, y - 3 * flap, 4, 6 * flap);
+      ctx.fillStyle = '#4a3a3a'; ctx.fillRect(x - 0.5, y - 3, 1.5, 6);
+    }
+  },
+  petals(ctx, n, sx, t, wind) {
+    ctx.fillStyle = 'rgba(255,190,214,0.9)'; ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+      const prog = mod(b * GROUND_Y + t * (0.7 + c * 0.8), GROUND_Y) / GROUND_Y;
+      const x = mod(a * W + Math.sin(t * 0.03 + a * 40) * 18 + wind * 130 * prog + t * 0.6 - sx * 0.3, W);
+      const y = prog * GROUND_Y;
+      ctx.moveTo(x + 4, y); ctx.ellipse(x, y, 4, 2.2, a * 6, 0, 6.2832);
+    }
+    ctx.fill();
+  },
+  leaves(ctx, n, sx, t, wind) {
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.fillStyle = pass ? 'rgba(190,110,40,0.9)' : 'rgba(150,150,60,0.9)'; ctx.beginPath();
+      for (let i = pass; i < n; i += 2) {
+        const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
+        const prog = mod(b * GROUND_Y + t * (1.0 + c * 1.1), GROUND_Y) / GROUND_Y;
+        const x = mod(a * W + Math.sin(t * 0.05 + a * 40) * 26 + wind * 150 * prog + t * 1.2 - sx * 0.3, W);
+        const y = prog * GROUND_Y;
+        ctx.moveTo(x + 5, y); ctx.ellipse(x, y, 5, 2.6, t * 0.04 + a * 6, 0, 6.2832);
+      }
+      ctx.fill();
+    }
+  },
+};
+const KIND = { 'blizzard-snow': (ctx, n, sx, t, wind) => PARTICLE.snow(ctx, n, sx, t, wind, true) };
+
+// Paints one look over the already-drawn world backdrop (in this order): sky overlay, sun/moon/stars,
+// tint, then weather particles. wind is the current gust (px/frame); it leans the particles.
+export function drawLook(ctx, look, scrollX, t, wind = 0) {
+  if (look.sky) skyOverlay(ctx, look.sky);
+  if (look.sun) { const [x, y, r, c] = look.sun; disc(ctx, x, y, r, c); }
+  if (look.moon) { const [x, y, r] = look.moon; disc(ctx, x, y, r, '#f4f0d8'); disc(ctx, x + r * 0.4, y - r * 0.2, r * 0.9, 'rgba(10,16,60,0.75)'); }
+  if (look.stars) {
+    for (let i = 0; i < look.stars; i++) {
+      const tw = 0.55 + 0.45 * Math.sin(t * 0.05 + i * 1.9);
+      ctx.fillStyle = rgba(255, 255, 235, tw.toFixed(2));
+      const x = mod(HASH[i * 4] * W - scrollX * 0.02, W), y = HASH[i * 4 + 1] * (GROUND_Y - 120);
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  if (look.tint) { const [r, g, b, a] = look.tint; ctx.fillStyle = rgba(r, g, b, a); ctx.fillRect(0, 0, W, H); }
+  if (look.rainbow) rainbowArc(ctx);
+  if (look.particles) (KIND[look.particles] || PARTICLE[look.particles])(ctx, Math.min(look.density, SLOTS), scrollX, t, wind);
+}
+
+// Level n's world backdrop with that level's look on top.
+export function drawLevelBackdrop(ctx, n, scrollX, t, wind = 0) {
+  drawBackdrop(ctx, levelSpec(n).world, scrollX, t);
+  drawLook(ctx, LOOKS[WEATHER[n - 1].look], scrollX, t, wind);
+}
+
+// One reusable layer, so the incoming look fades in as a whole (a plain globalAlpha would fade each
+// sky overlay and tint separately, which doesn't land between the two looks).
+let layer = null;
+function fadeLayer() {
+  if (layer === null) {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    layer = c.getContext('2d');
+  }
+  return layer;
+}
+
+// from/to are level numbers; f runs 0 → 1 across the fade. from === null means no fade.
+export function drawScene(ctx, from, to, f, scrollX, t, wind = 0) {
+  if (from === null || from === to || f >= 1) { drawLevelBackdrop(ctx, to, scrollX, t, wind); return; }
+  drawLevelBackdrop(ctx, from, scrollX, t, wind);
+  const top = fadeLayer();
   ctx.save();
   ctx.globalAlpha = Math.max(0, f);
-  drawBackdrop(ctx, to, scrollX, t);
+  if (top) { top.clearRect(0, 0, W, H); drawLevelBackdrop(top, to, scrollX, t, wind); ctx.drawImage(top.canvas, 0, 0); } else drawLevelBackdrop(ctx, to, scrollX, t, wind);
   ctx.restore();
 }
 
