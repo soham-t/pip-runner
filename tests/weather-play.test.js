@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { headless, clearCourse, step, fightAt } from './headless.js';
 import { WEATHER, ICE_SLIDE, ICE_DECAY, viewEdgeX, weatherLabel, windNow } from '../js/weather.js';
-import { PIP_MIN_X, W, PX_PER_M } from '../js/constants.js';
+import { PIP_MIN_X, PIP_X, PIP_W, W, PX_PER_M, WIND_MIN_X } from '../js/constants.js';
 import { LEVEL_M } from '../js/levels.js';
 
 function at(n, seed = 1) {
@@ -64,14 +64,47 @@ test('weather-play: wind drifts Pip in the air only, by exactly the wind each ai
   assert(Math.abs(st.pip.x - (x0 + 0.6 * air)) < 0.6 * 2, `drift ${st.pip.x - x0} over ${air} air frames`);
 });
 
-test('weather-play: wind never pushes Pip past the walk limits', () => {
+// Final review I2: a headwind stops at WIND_MIN_X (PIP_X - 40), not at the walk limit, so it never
+// parks Pip under the phone Jump button. Behind that line (walked there) it pushes him no further back;
+// a tailwind stops at the walk limit as before.
+test('weather-play: wind never pushes Pip past the walk limits, nor a headwind behind WIND_MIN_X', () => {
+  eq(WIND_MIN_X, PIP_X - 40);
   const r = at(4);
   const st = r.st;
   st.weather.wind = -1; st.weather.nextWind = null; st.weather.gustT = 1e9;
   st.pip.x = PIP_MIN_X + 1;
   jump(r);
   for (let i = 0; i < 100 && !st.pip.onGround; i++) step(r, 1);
-  eq(st.pip.x, PIP_MIN_X);
+  eq(st.pip.x, PIP_MIN_X + 1, 'behind WIND_MIN_X a headwind holds him where he is');
+  st.pip.x = WIND_MIN_X + 5;
+  jump(r);
+  for (let i = 0; i < 100 && !st.pip.onGround; i++) step(r, 1);
+  eq(st.pip.x, WIND_MIN_X, 'a headwind stops at WIND_MIN_X');
+  st.weather.wind = 1;
+  st.pip.x = W / 2 - PIP_W - 1;
+  jump(r);
+  for (let i = 0; i < 100 && !st.pip.onGround; i++) step(r, 1);
+  eq(st.pip.x, W / 2 - PIP_W, 'a tailwind stops at the right walk limit');
+});
+
+test('weather-play: at level 10 an idle Pip jumping through the headwind never drifts behind WIND_MIN_X; walking back still reaches PIP_MIN_X', () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const r = at(10, seed);
+    const st = r.st;
+    let least = st.pip.x;
+    for (let k = 0; k < 12; k++) { // the reviewer's drift run reached x 40 after 3-5 jumps
+      jump(r);
+      for (let i = 0; i < 100 && !st.pip.onGround; i++) { step(r, 1); least = Math.min(least, st.pip.x); }
+      step(r, 2);
+    }
+    assert(windNow(st.weather) < 0, `seed ${seed}: level 10 blows a headwind`);
+    assert(least >= WIND_MIN_X, `seed ${seed}: drifted back to x ${least.toFixed(1)}`);
+    r.input.press('left');
+    jump(r);
+    step(r, 120);
+    r.input.release('left');
+    eq(st.pip.x, PIP_MIN_X, `seed ${seed}: walking back reaches the walk limit`);
+  }
 });
 
 test('weather-play: ice slides Pip forward after landing, then stops', () => {

@@ -14,7 +14,7 @@ import { createBody, startJump, stepBody, aabb, setSize, ledgeContact } from '..
 import { stepFlyer, makeFlyer, DUCK, FLYER_VX } from '../js/flyers.js';
 import { supportsAt, PUNCH_FRAMES } from '../js/world.js';
 import { faceHit, bobFloats } from '../js/terrain.js';
-import { W, H, PUNCH_REACH, PX_PER_M, PIP_MIN_X, PIP_WALK, PIP_H, CROUCH_H, HEAD_TOP, PUNCH_COOLDOWN_MS, FRAME_MS } from '../js/constants.js';
+import { W, H, PUNCH_REACH, PX_PER_M, PIP_MIN_X, WIND_MIN_X, PIP_WALK, PIP_H, CROUCH_H, HEAD_TOP, PUNCH_COOLDOWN_MS, FRAME_MS } from '../js/constants.js';
 import { LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
 import { viewEdgeX, visNow, sightVis, windNow, iceOn, ICE_SLIDE, ICE_DECAY, ICE_WALK_ACCEL } from '../js/weather.js';
 
@@ -58,8 +58,10 @@ function keyFor(x, dir) {
   return x - PIP_WALK >= HOME_X ? -1 : 0;
 }
 
-// Pip's walk limits, as js/game.js clamps him (clampX).
+// Pip's walk limits, as js/game.js clamps him (clampX), and wind drift, which a headwind stops at
+// WIND_MIN_X (driftX).
 const clampX = (x, pipW) => Math.min(W / 2 - pipW, Math.max(PIP_MIN_X, x));
+const driftX = (x, wind, pipW) => clampX(wind < 0 ? Math.max(x + wind, Math.min(x, WIND_MIN_X)) : x + wind, pipW);
 
 // One frame of steering, as js/game.js walks Pip (walk): m.x his x, m.v his walk speed. On ice the
 // speed ramps by ICE_WALK_ACCEL a frame towards the key's, and a walk limit stops it dead.
@@ -182,7 +184,7 @@ export function simulate(st, wait, hold, frames, pass = null, after = 0, steer =
     const prev = { x: left - speed, y: b.y, w: b.w, h: b.h };
     const wasGround = b.onGround;
     stepBody(b, f >= wait && f < wait + hold, supportsAt(w, left, left + b.w));
-    if (wind && !b.onGround) walker.x = clampX(walker.x + wind, b.w); // the weather moves Pip as js/game.js tickRun does
+    if (wind && !b.onGround) walker.x = driftX(walker.x, wind, b.w); // the weather moves Pip as js/game.js tickRun does
     if (ice) {
       if (b.onGround && !wasGround) slide = ICE_SLIDE;
       if (slide > 0) { walker.x = clampX(walker.x + slide, b.w); slide = Math.max(0, slide - ICE_DECAY); }

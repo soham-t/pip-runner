@@ -134,6 +134,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     else st.tip = { text, until: st.clock + popLeft(st) + TIP_FRAMES };
   }
   const clampX = (x) => Math.min(C.W / 2 - s.pip.w, Math.max(C.PIP_MIN_X, x));
+  // Wind drift: a headwind never takes Pip behind WIND_MIN_X (nor further back if he walked there).
+  const driftX = (x, wind) => clampX(wind < 0 ? Math.max(x + wind, Math.min(x, C.WIND_MIN_X)) : x + wind);
   // Effects run only in the run proper: never in a fight (from its warning on), a sky stage or the intro.
   const syncWeather = () => { s.weather.active = s.fight === 'none' && !s.bonus; };
 
@@ -203,7 +205,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     const wasGround = p.onGround;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
     const wind = windNow(s.weather);
-    if (wind && !p.onGround) moveTo(clampX(p.x + wind));
+    if (wind && !p.onGround) moveTo(driftX(p.x, wind));
     if (iceOn(s.weather)) {
       if (p.onGround && !wasGround) s.slide = ICE_SLIDE;
       if (s.slide > 0) { moveTo(clampX(p.x + s.slide)); s.slide = Math.max(0, s.slide - ICE_DECAY); }

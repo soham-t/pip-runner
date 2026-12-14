@@ -20,6 +20,10 @@ export const PIP_X = 180;
 export const PIP_W = 36;
 export const PIP_H = 56;
 export const PIP_MIN_X = 40; // how far back Pip can drop (left edge of his box)
+// How far back wind drift alone takes Pip (levels-and-weather final review I2). A headwind stops here,
+// clear of the phone Jump button and with room before a step face shoves him off the left edge.
+// Walking back still reaches PIP_MIN_X; a tailwind stops at the right walk limit.
+export const WIND_MIN_X = PIP_X - 40;
 export const PIP_MAX_X = W / 2 - PIP_W; // how far forward: up to the middle of the screen
 export const PIP_WALK = 3.5; // px per frame on top of the scrolling world
 export const BIG_W = 49; // Big Pip (spec §6.2): about 1.35 x
