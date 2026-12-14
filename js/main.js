@@ -7,6 +7,8 @@ import {
   allTimeBoard, isNewAllTimeBest, mergeRuns, loadAllTime, addToAllTime, boardRow,
 } from './scores.js';
 import { saveSession, loadSavedRuns, browserDeps, singleFlight } from './save.js';
+import { readProgress, recordLevel, pickLevel } from './progress.js';
+import { levelSpec } from './levels.js';
 import { unlockAudio, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +30,8 @@ $('t-pause').addEventListener('click', togglePause);
 
 let session = createSession();
 let player = sanitizeName(store.getItem(LAST_NAME_KEY));
+let chosenLevel = null; // what the player clicked in the picker; null until they pick (then the furthest is used)
+let startLevel = 1; // chosenLevel clamped to the typed name's furthest
 let lastRun = null;
 let showingFire = false;
 let showingShield = false;
@@ -37,7 +41,7 @@ let savedRuns = loadAllTime(store); // every run saved in earlier sessions (file
 let fileStatus = 'none'; // 'ok' once the scores file has been read, 'needs-permission' if Chrome must ask
 const SKIP_GUARD_MS = 400; // ignore the key/click that started the run
 
-const game = createGame(canvas.getContext('2d'), input, { onGameOver });
+const game = createGame(canvas.getContext('2d'), input, { onGameOver, onLevel: (n) => recordLevel(store, player, n) });
 if (new URLSearchParams(location.search).has('debug')) window.pip = { game, session: () => session, saved: () => savedRuns };
 
 startLoop(() => {
@@ -98,14 +102,37 @@ function togglePause() {
 
 // ---------- screens ----------
 function openNameScreen() {
+  chosenLevel = null; // a fresh visit starts from the furthest level again
   $('player-name').value = store.getItem(LAST_NAME_KEY) || '';
   const n = session.runs.length;
   $('session-info').textContent = n
     ? `This session: ${plural(n, 'run')} so far. Save from the game-over screen.`
     : 'A new session starts now. Scores are saved when you end the session.';
   $('btn-redownload').classList.toggle('hidden', !loadSessionFromStorage(store, LAST_SAVED_KEY));
+  renderPicker();
   show('screen-name');
   if (!isTouch) $('player-name').focus();
+}
+
+// The 20 level buttons for the typed name: only levels that name has reached can be picked.
+function renderPicker() {
+  const name = sanitizeName($('player-name').value); // the same key the run is recorded under
+  startLevel = pickLevel(store, name, chosenLevel);
+  const max = readProgress(store, name);
+  const box = $('level-pick');
+  box.replaceChildren();
+  for (let n = 1; n <= 20; n++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.textContent = String(n);
+    b.title = levelSpec(n).worldName;
+    b.disabled = n > max;
+    b.setAttribute('aria-checked', String(n === startLevel));
+    b.classList.toggle('on', n === startLevel);
+    b.addEventListener('click', () => { chosenLevel = n; renderPicker(); $('level-pick').children[n - 1].focus(); });
+    box.appendChild(b);
+  }
 }
 
 function beginRun() {
@@ -114,7 +141,7 @@ function beginRun() {
   input.clear();
   document.activeElement?.blur?.();
   runStartedAt = performance.now();
-  game.start(player);
+  game.start(player, undefined, startLevel);
 }
 
 function startFromNameScreen() {
@@ -231,6 +258,17 @@ async function endSession() {
 
 // ---------- wiring ----------
 $('btn-play').addEventListener('click', startFromNameScreen);
+$('player-name').addEventListener('input', renderPicker);
+// Radiogroup: arrows step between the enabled level buttons (the name field keeps its own arrows).
+$('level-pick').addEventListener('keydown', (e) => {
+  const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!dir) return;
+  const list = [...$('level-pick').children];
+  for (let i = list.indexOf(document.activeElement) + dir; i >= 0 && i < list.length; i += dir) {
+    if (!list[i].disabled) { e.preventDefault(); e.stopPropagation(); chosenLevel = i + 1; renderPicker(); $('level-pick').children[i].focus(); return; }
+  }
+  e.preventDefault();
+});
 $('player-name').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();

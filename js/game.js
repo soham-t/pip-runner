@@ -11,7 +11,7 @@ import { mulberry32, randInt } from './rng.js';
 import * as art from './art.js';
 import { stepFlyer, DUCK } from './flyers.js';
 import { sfx } from './audio.js';
-import { levelAt, levelSpec, LEVEL_M, LEVEL_COUNT, FIGHT_AT_M, fightAtM, bossCfg } from './levels.js';
+import { levelAt, levelStartX, levelSpec, LEVEL_M, LEVEL_COUNT, FIGHT_AT_M, fightAtM, bossCfg } from './levels.js';
 import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
@@ -33,7 +33,7 @@ const GROW_FRAMES = 20;
 const toFrames = (ms) => Math.round(ms / C.FRAME_MS);
 const shrink = (b, n) => ({ x: b.x + n, y: b.y + n, w: b.w - 2 * n, h: b.h - 2 * n });
 
-export function createGame(ctx, input, { onGameOver }) {
+export function createGame(ctx, input, { onGameOver, onLevel }) {
   let s = null;
 
   const game = {
@@ -58,9 +58,10 @@ export function createGame(ctx, input, { onGameOver }) {
         w.nextX = s.scrollX + C.W;
       },
     },
-    start(player, seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) {
-      s = newRun(player, seed);
+    start(player, seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, startLevel = 1) {
+      s = newRun(player, seed, startLevel);
       game.paused = false;
+      onLevel?.(startLevel);
     },
     skipIntro() { if (s && s.phase === 'intro') s.skip = true; },
     isFighting,
@@ -75,25 +76,28 @@ export function createGame(ctx, input, { onGameOver }) {
     render() { draw(); },
   };
 
-  function newRun(player, seed) {
+  function newRun(player, seed, startLevel = 1) {
     const rng = mulberry32(seed);
+    const n = startLevel;
+    const spec = levelSpec(n); // the per-level fields below are all set from level n
     const st = {
-      phase: 'intro', t: 0, clock: 0, skip: false, player, rng,
-      world: createWorld(rng, { leveled: true }),
-      scrollX: 0, speed: levelSpec(1).speed,
-      level: 1, theme: 0, themeFrom: null, themeT: 0,
-      speedFrom: levelSpec(1).speed, speedTo: levelSpec(1).speed, speedT: SPEED_EASE, levelPop: null,
+      phase: n === 1 ? 'intro' : 'run', t: 0, clock: 0, skip: false, player, rng,
+      world: createWorld(rng, { leveled: true, startLevel: n }),
+      scrollX: levelStartX(n), speed: spec.speed,
+      level: n, startLevel: n, theme: spec.world, themeFrom: null, themeT: 0,
+      speedFrom: spec.speed, speedTo: spec.speed, speedT: SPEED_EASE,
+      levelPop: n === 1 ? null : { n, name: spec.worldName, t: 0 },
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
       shots: [], capsules: [], gun: 0, capCd: Infinity, shielding: false, lives: C.LIVES, invuln: 0, punchT: 0, punchCd: 0, shotCd: 0, fireQueued: false,
       coins: 0, punched: 0, banknotes: 0, fights: 0,
       points: 0, powers: createPowers(), combo: createCombo(), comboPop: null,
-      fight: 'none', fightT: 0, apple: null, fightLevel: 1, boss: null, champion: false,
+      fight: 'none', fightT: 0, apple: null, fightLevel: n, boss: null, champion: false,
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
       prevFeet: C.GROUND_Y, squashes: [],
       crouching: false,
       energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null, big: false, growT: 0, seeds: [], caps: [],
     };
-    st.nextFightAt = fightAtM(rng, 1);
+    st.nextFightAt = fightAtM(rng, n);
     return st;
   }
 
@@ -205,7 +209,7 @@ export function createGame(ctx, input, { onGameOver }) {
       const cause = s.phase === 'victory' ? 'victory' : s.cause;
       s.phase = 'over';
       onGameOver({
-        player: s.player, ...totals(), score: computeScore(totals()), level: s.level, champion: s.champion, endedAt: new Date().toISOString(),
+        player: s.player, ...totals(), score: computeScore(totals()), level: s.level, startLevel: s.startLevel, champion: s.champion, endedAt: new Date().toISOString(),
       }, cause);
     }
   }
@@ -280,6 +284,7 @@ export function createGame(ctx, input, { onGameOver }) {
     s.levelPop = { n, name: spec.worldName, t: 0 };
     confetti();
     sfx.levelUp();
+    onLevel?.(n);
   }
 
   function tickLevelFx() {

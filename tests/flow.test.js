@@ -1,6 +1,12 @@
 import { test, assert, eq } from './harness.js';
-import { levelSpec, LEVEL_M } from '../js/levels.js';
+import { levelSpec, levelStartX, LEVEL_M, FIGHT_AT_M } from '../js/levels.js';
+import { createGame } from '../js/game.js';
+import { createInput } from '../js/input.js';
+import { LIVES } from '../js/constants.js';
 import { headless, step } from './headless.js';
+
+// World and fight of seed 11 at level 1, recorded on the commit before Task 3 (start level 1 unchanged).
+const FINGERPRINT_SEED_11 = '[269,30750,8050,15050,[["spikes",2444],["spikes",2919]],[[1955,80]]]';
 
 test('flow: crossing a level mark raises the level and celebrates; Pip never stops', () => {
   const r = headless();
@@ -46,4 +52,50 @@ test('flow: the level change waits while a fight is on', () => {
   r.st.fight = 'none';
   step(r);
   eq(r.st.level, 2);
+});
+
+test('flow: a run started at level N begins there — no intro, its speed, world and fight booked', () => {
+  for (const n of [1, 6, 14]) {
+    const levels = [];
+    const g = createGame(null, createInput(), { onGameOver() {}, onLevel: (k) => levels.push(k) });
+    g.start('Bot', 7, n);
+    const st = g.debug.state;
+    eq([st.level, st.scrollX, st.speed, st.theme], [n, levelStartX(n), levelSpec(n).speed, levelSpec(n).world]);
+    eq(st.phase, n === 1 ? 'intro' : 'run');
+    assert(st.nextFightAt >= (n - 1) * LEVEL_M + FIGHT_AT_M[0] && st.nextFightAt <= (n - 1) * LEVEL_M + FIGHT_AT_M[1], `level ${n}: fight booked at ${st.nextFightAt}`);
+    eq(levels, [n]);
+    assert(st.world.nextX > st.scrollX, 'the world is generated ahead of Pip');
+    eq([st.lives, st.gun, st.big, st.coins], [LIVES, 0, false, 0]);
+  }
+});
+
+test('flow: a level-1 start makes the same world as before for the same seed', () => {
+  const g = createGame(null, createInput(), { onGameOver() {} });
+  g.start('Bot', 11, 1);
+  g.skipIntro();
+  for (let i = 0; i < 600; i++) g.update();
+  const st = g.debug.state;
+  const print = JSON.stringify([st.nextFightAt, st.world.nextDoorX, st.world.nextBrickX, st.world.nextItemX,
+    st.world.obstacles.slice(0, 12).map((o) => [o.type, Math.round(o.x)]), st.world.gaps.slice(0, 8).map((q) => [Math.round(q.x), Math.round(q.w)])]);
+  eq(print, FINGERPRINT_SEED_11);
+});
+
+test('flow: a run that starts at level N plays on into N+1 and reports it', () => {
+  const levels = [];
+  const g = createGame(null, createInput(), { onGameOver() {}, onLevel: (k) => levels.push(k) });
+  g.start('Bot', 3, 4);
+  const st = g.debug.state;
+  st.lives = 99; st.nextFightAt = Infinity;
+  for (let i = 0; i < 20000 && st.level < 5; i++) { st.invuln = 999; g.update(); }
+  eq(levels, [4, 5]);
+});
+
+test('flow: the game-over run records the level it started at', () => {
+  let got = null;
+  const g = createGame(null, createInput(), { onGameOver: (run) => { got = run; } });
+  g.start('Bot', 5, 3);
+  const st = g.debug.state;
+  st.lives = 1; st.invuln = 0;
+  for (let i = 0; i < 20000 && !got; i++) { g.update(); if (g.phase === 'run' && st.lives > 0 && i === 5) st.lives = 0; }
+  eq([got?.startLevel, got?.level], [3, 3]);
 });

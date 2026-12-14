@@ -66,16 +66,17 @@ export const BRICK_W = 48; // the power brick row (spec §6.1): three bricks, th
 export const BRICK_H = 32;
 export const BRICK_Y = GROUND_Y - 150 - BRICK_H; // 278: the row's bottom is 150 px up, at y 310
 
-export function createWorld(rng, { leveled = false } = {}) {
+export function createWorld(rng, { leveled = false, startLevel = 1 } = {}) {
+  const base = leveled ? levelStartX(startLevel) : 0;
   return {
-    rng, leveled, clock: 0, chainId: 0, nextX: 700,
+    rng, leveled, clock: 0, chainId: 0, nextX: base + 700,
     gaps: [], steps: [], obstacles: [], coins: [], platforms: [], items: [], doors: [],
     spawnHazards: true,
     calm: false, // set once the boss is beaten: only flat ground and coins from then on
-    nextItemX: leveled ? nextItemM(rng) * PX_PER_M : Infinity,
-    nextDoorX: leveled ? levelStartX(2) + randInt(rng, DOOR_AT_M[0], DOOR_AT_M[1]) * PX_PER_M : Infinity,
+    nextItemX: leveled ? base + nextItemM(rng) * PX_PER_M : Infinity,
+    nextDoorX: leveled ? levelStartX(Math.max(2, startLevel)) + randInt(rng, DOOR_AT_M[0], DOOR_AT_M[1]) * PX_PER_M : Infinity,
     extrasAt: -Infinity, // where the last power-up or sky door went (a brick row keeps clear of it)
-    nextBrickX: leveled ? randInt(rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity,
+    nextBrickX: leveled ? base + randInt(rng, BRICK_AT_M[0], BRICK_AT_M[1]) * PX_PER_M : Infinity,
   };
 }
 

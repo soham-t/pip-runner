@@ -5,12 +5,13 @@ import {
 } from '../js/save.js';
 
 const LEGACY = 'date,time,session_id,player,score,coins,distance_m,obstacles_punched,fights_survived,banknotes';
-const HEADER = `${LEGACY},level,champion`;
+const HEADER12 = `${LEGACY},level,champion`;
+const HEADER = `${HEADER12},start_level`;
 const session = () => ({
   id: '20261210-090000',
   startedAt: '2026-12-10T03:30:00.000Z',
   runs: [
-    { player: 'Asha', score: 512, coins: 20, distanceM: 211.7, punched: 3, fights: 1, banknotes: 4, level: 3, champion: false, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString() },
+    { player: 'Asha', score: 512, coins: 20, distanceM: 211.7, punched: 3, fights: 1, banknotes: 4, level: 3, champion: false, startLevel: 1, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString() },
     { player: 'Ravi, Jr', score: 90, coins: 2, distanceM: 50, punched: 0, fights: 0, banknotes: 0, level: 20, champion: true, endedAt: new Date(2026, 11, 10, 9, 20, 1).toISOString() },
   ],
 });
@@ -65,7 +66,7 @@ test('save: csvEscape quotes commas/quotes/newlines and defuses formulas', () =>
 });
 
 test('save: a run becomes one row in local date/time', () => {
-  eq(runToRow('20261210-090000', session().runs[0]), '2026-12-10,09:15:30,20261210-090000,Asha,512,20,211,3,1,4,3,');
+  eq(runToRow('20261210-090000', session().runs[0]), '2026-12-10,09:15:30,20261210-090000,Asha,512,20,211,3,1,4,3,,1');
 });
 
 test('save: appendCsv writes the header once', () => {
@@ -157,7 +158,7 @@ test('save: parseCsv reads back exactly what appendCsv wrote, tricky names inclu
   eq(runs.map((r) => r.player), ['Asha', 'Ravi, Jr', '=SUM(A1)', 'Say "hi"']);
   eq(runs[0], {
     sessionId: '20261210-090000', player: 'Asha', score: 512, coins: 20, distanceM: 211,
-    punched: 3, fights: 1, banknotes: 4, level: 3, champion: false, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString(),
+    punched: 3, fights: 1, banknotes: 4, level: 3, champion: false, startLevel: 1, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString(),
   });
 });
 
@@ -213,7 +214,7 @@ test('save: loadSavedRuns handles no folder, no file, refused permission and uns
 });
 
 test('save: the champion column says yes for a victory', () => {
-  eq(runToRow('s', session().runs[1]).split(',').slice(-2), ['20', 'yes']);
+  eq(runToRow('s', session().runs[1]).split(',').slice(-3, -1), ['20', 'yes']);
 });
 
 test('save: an old 10-column file still loads, with level and champion blank', () => {
@@ -232,4 +233,32 @@ test('save: saving into an old file swaps in the new header once and keeps every
     eq(parseCsv(text).map((r) => r.player), ['Asha', 'Asha', 'Ravi, Jr']);
   }
   eq(appendCsv(LEGACY, session()).split('\n')[0], HEADER, 'a header-only old file');
+});
+
+test('save: a run that started at level 5 writes start_level as the 13th field', () => {
+  const run = { player: 'Asha', score: 1, coins: 0, distanceM: 1, punched: 0, fights: 0, banknotes: 0, level: 7, champion: false, startLevel: 5, endedAt: new Date(2026, 11, 10, 9, 15, 30).toISOString() };
+  const f = runToRow('s', run).split(',');
+  eq([f.length, f[12]], [13, '5']);
+  eq(runToRow('s', { ...run, startLevel: undefined }).split(',')[12], '1');
+  assert(CSV_HEADER.join(',').endsWith(',level,champion,start_level'), 'header ends with start_level');
+});
+
+test('save: 10- and 12-column files load with start level 1; 13-column keeps it', () => {
+  const row10 = '2026-12-10,09:15:30,s,Asha,512,20,211,3,1,4';
+  const row12 = `${row10},3,`;
+  const row13 = `${row10},7,,5`;
+  eq(parseCsv(`${LEGACY}\n${row10}\n`).map((r) => r.startLevel), [1]);
+  eq(parseCsv(`${HEADER12}\n${row12}\n`).map((r) => r.startLevel), [1]);
+  eq(parseCsv(`${HEADER}\n${row13}\n`).map((r) => [r.level, r.startLevel]), [[7, 5]]);
+});
+
+test('save: appendCsv on a 12-column file upgrades the header once and keeps every row', () => {
+  const old = `${HEADER12}\n2026-12-10,09:15:30,s,Asha,512,20,211,3,1,4,3,\n`;
+  const text = appendCsv(old, session());
+  const lines = text.trimEnd().split('\n');
+  eq(lines[0], HEADER);
+  eq(lines.filter((l) => l.startsWith('date,')).length, 1);
+  eq(lines.length, 1 + 1 + 2);
+  eq(lines[1], '2026-12-10,09:15:30,s,Asha,512,20,211,3,1,4,3,');
+  eq(appendCsv(text, session()).split('\n')[0], HEADER);
 });

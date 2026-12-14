@@ -3,7 +3,8 @@ export const LEGACY_HEADER = [
   'date', 'time', 'session_id', 'player', 'score', 'coins',
   'distance_m', 'obstacles_punched', 'fights_survived', 'banknotes',
 ];
-export const CSV_HEADER = [...LEGACY_HEADER, 'level', 'champion'];
+const HEADER_12 = [...LEGACY_HEADER, 'level', 'champion'];
+export const CSV_HEADER = [...HEADER_12, 'start_level'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -20,15 +21,16 @@ export function runToRow(sessionId, run) {
   return [
     localDate(d), localTime(d), sessionId, run.player, run.score, run.coins,
     Math.floor(run.distanceM), run.punched, run.fights, run.banknotes,
-    run.level ?? '', run.champion ? 'yes' : '',
+    run.level ?? '', run.champion ? 'yes' : '', run.startLevel ?? 1,
   ].map(csvEscape).join(',');
 }
 
-// A file from before levels starts with the 10-column header: swap in the new one, keep every row.
+// A file with an older header (10 or 12 columns): swap in the new one, keep every row.
 function upgradeHeader(text) {
   const nl = text.search(/\r?\n/);
   const first = nl === -1 ? text : text.slice(0, nl);
-  return first.trim() === LEGACY_HEADER.join(',') ? CSV_HEADER.join(',') + (nl === -1 ? '' : text.slice(nl)) : text;
+  const old = first.trim();
+  return old === LEGACY_HEADER.join(',') || old === HEADER_12.join(',') ? CSV_HEADER.join(',') + (nl === -1 ? '' : text.slice(nl)) : text;
 }
 
 export function appendCsv(existing, session) {
@@ -72,7 +74,9 @@ export function parseCsv(text) {
     const [score, coins, distanceM, punched, fights, banknotes] = nums;
     const endedAt = new Date(+dm[1], dm[2] - 1, +dm[3], +tm[1], +tm[2], +tm[3]).toISOString();
     const level = f[10] !== undefined && f[10] !== '' && Number.isFinite(Number(f[10])) ? Number(f[10]) : null;
-    runs.push({ sessionId, player: unDefuse(player), score, coins, distanceM, punched, fights, banknotes, level, champion: f[11] === 'yes', endedAt });
+    const sl = Number(f[12]);
+    const startLevel = f[12] !== undefined && f[12] !== '' && Number.isFinite(sl) && sl >= 1 ? sl : 1;
+    runs.push({ sessionId, player: unDefuse(player), score, coins, distanceM, punched, fights, banknotes, level, champion: f[11] === 'yes', startLevel, endedAt });
   }
   return runs;
 }

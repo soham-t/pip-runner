@@ -135,3 +135,10 @@ test('scores: board rows show the level and a crown for champions', () => {
   eq(boardRow({ player: 'Asha', score: 25000, coins: 300, distanceM: 20012.4, level: 20, champion: true }, 0), [1, '👑 Asha', 25000, 20, 300, '20012 m']);
   eq(boardRow({ player: 'Bo', score: 90, coins: 2, distanceM: 50, level: null, champion: false }, 4), [5, 'Bo', 90, '–', 2, '50 m']);
 });
+
+test('scores: a run that started past level 1 shows where it began', () => {
+  const base = { player: 'Bo', score: 90, coins: 2, distanceM: 50, champion: false };
+  eq(boardRow({ ...base, level: 7, startLevel: 5 }, 0)[3], '7 (from L5)');
+  eq(boardRow({ ...base, level: 7, startLevel: 1 }, 0)[3], 7);
+  eq(boardRow({ ...base, level: 7 }, 0)[3], 7);
+});

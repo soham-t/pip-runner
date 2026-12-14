@@ -104,5 +104,5 @@ export function addToAllTime(storage, session) {
 
 // One leaderboard row: rank, player (👑 for runs that beat the boss), score, level, coins, distance.
 export function boardRow(r, i) {
-  return [i + 1, `${r.champion ? '👑 ' : ''}${r.player}`, r.score, r.level ?? '–', r.coins, `${Math.floor(r.distanceM)} m`];
+  return [i + 1, `${r.champion ? '👑 ' : ''}${r.player}`, r.score, r.startLevel > 1 ? `${r.level} (from L${r.startLevel})` : (r.level ?? '–'), r.coins, `${Math.floor(r.distanceM)} m`];
 }
