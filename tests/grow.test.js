@@ -85,10 +85,80 @@ test('grow: bonking the glowing brick cracks it and frees one seed, and bonks co
   const { r, st } = setUp();
   const q = brickOver(st, -BRICK_W - 6 + st.speed * 12); // under the glowing brick as his head reaches y 310, ~11 frames up
   r.input.press('jump'); // held: a tapped hop peaks short of the row
-  for (let i = 0; i < 60 && q.glow; i++) r.game.update();
-  eq(q.glow, null, 'cracked');
+  for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
+  eq(q.glow !== null && st.world.platforms.includes(q), false, 'the row shattered');
   eq(st.seeds.length, 1);
   eq(st.lives, 3, 'bonks cost nothing');
+});
+
+test('grow: bonking the left or right brick of the row still shatters the glowing one', () => {
+  for (const side of ['left', 'right']) {
+    const { r, st } = setUp();
+    // brickOver(st, dx) puts the row's left edge dx px right of Pip's left edge (in world x),
+    // offset by the distance the row scrolls in the ~12 frames his head takes to reach y 310.
+    const dx = side === 'left' ? -6 + st.speed * 12 : -2 * BRICK_W - 6 + st.speed * 12;
+    const q = brickOver(st, dx);
+    r.input.press('jump');
+    for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
+    eq(st.seeds.length, 1, `${side}: a seed fell out`);
+    const rows = st.world.platforms.filter((p) => p.brick);
+    eq(rows.length, 2, `${side}: the row split in two`);
+    eq(rows.map((p) => [p.x - q.x, p.w, p.glow]), [[0, BRICK_W, null], [2 * BRICK_W, BRICK_W, null]]);
+    eq(st.lives, 3, `${side}: bonks cost nothing`);
+  }
+});
+
+test('grow: a bonk on a row with no glowing brick does nothing more', () => {
+  const { r, st } = setUp();
+  const q = brickOver(st, -6 + st.speed * 12);
+  q.glow = null;
+  r.input.press('jump');
+  live(r, 60);
+  eq([st.seeds.length, st.world.platforms.filter((p) => p.brick).length], [0, 1]);
+});
+
+test('grow: Pip can jump up through the hole and lands on a remaining brick', () => {
+  const { r, st } = setUp();
+  const q = brickOver(st, -BRICK_W - 6 + st.speed * 12);
+  r.input.press('jump');
+  for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
+  r.input.release('jump');
+  live(r, 90);
+  const hole = { x: q.x + BRICK_W, w: BRICK_W };
+  assert(!st.world.platforms.some((p) => p.solid && p.x < hole.x + hole.w && p.x + p.w > hole.x), 'nothing solid over the hole');
+});
+
+test('grow: Big Pip bonking the edge brick loses nothing and does not bonk-loop', () => {
+  const { r, st } = setUp();
+  // make him big the way the game does: walk into a seed (as tests/cap.test.js setUp does)
+  st.seeds.push({ ...createSeed(st.scrollX + st.pip.x + 18, GROUND_Y - 30), vy: 0 });
+  r.game.update(); r.game.update();
+  eq(st.big, true);
+  st.invuln = 0;
+  const q = brickOver(st, -6 + st.speed * 10); // Big Pip jumps higher: his head reaches the row sooner
+  r.input.press('jump');
+  let bonkCx = null;
+  for (let i = 0; i < 80 && st.seeds.length === 0; i++) { r.game.update(); bonkCx = st.scrollX + st.pip.x + st.pip.w / 2; }
+  assert(bonkCx - q.x >= 0 && bonkCx - q.x < BRICK_W, `bonk came under the left brick (centre ${bonkCx - q.x})`);
+  eq([st.seeds.length, st.lives, st.big], [1, 3, true]);
+  r.input.release('jump');
+  live(r, 120);
+  eq(st.lives, 3, 'no bonk loop, no life lost');
+});
+
+test('grow: Pip standing on a split piece stays on it', () => {
+  // Only Pip bonks, so the game cannot shatter a row he already stands on; check a split piece holds him.
+  const { r, st } = setUp();
+  const q = brickOver(st, -6 + st.speed * 12);
+  r.input.press('jump');
+  for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
+  r.input.release('jump');
+  const piece = st.world.platforms.find((p) => p.brick && p.x < q.x + 1);
+  piece.x = st.scrollX + st.pip.x - 10; piece.y = GROUND_Y - 160; // a lone piece under his feet
+  st.world.platforms = [piece];
+  st.pip.y = piece.y - st.pip.h; st.pip.vy = 0; st.pip.onGround = true;
+  for (let i = 0; i < 60; i++) { piece.x = st.scrollX + st.pip.x - 10; r.game.update(); }
+  eq([st.lives, st.pip.y], [3, piece.y - st.pip.h], 'still standing on the piece');
 });
 
 test('grow: end to end, a bonked seed can be walked into and makes Pip big (level 1 and level 12)', () => {
@@ -99,8 +169,8 @@ test('grow: end to end, a bonked seed can be walked into and makes Pip big (leve
     st.nextFightAt = Infinity; st.lives = 3; st.invuln = 0;
     const q = brickOver(st, -BRICK_W - 6 + st.speed * 12);
     r.input.press('jump');
-    for (let i = 0; i < 60 && q.glow; i++) r.game.update();
-    eq(q.glow, null, `level ${lvl}: cracked`);
+    for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
+    eq(st.seeds.length, 1, `level ${lvl}: cracked`);
     r.input.release('jump');
     r.input.press('right');
     let n = 0;

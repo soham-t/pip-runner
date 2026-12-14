@@ -426,8 +426,9 @@ export function drawPlatform(ctx, b) {
 
 // The power brick row: plain stone-red bricks; the glowing one pulses gold with a sprout mark.
 export function drawBrickRow(ctx, b, glowX, t) {
-  const bw = b.w / 3;
-  for (let i = 0; i < 3; i++) {
+  const n = Math.max(1, Math.round(b.w / 48)); // BRICK_W
+  const bw = b.w / n;
+  for (let i = 0; i < n; i++) {
     const x = b.x + i * bw;
     const glowing = glowX !== null && Math.abs(x - glowX) < 1;
     if (glowing) {

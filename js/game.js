@@ -1,7 +1,7 @@
 import * as C from './constants.js';
 import { createSeed, stepSeed, createCap, CAP_VX, CAP_RANGE, CAP_FLOAT_W } from './grow.js';
 import { createBody, startJump, stepBody, aabb, punchBox, stomps, setSize, ledgeContact } from './physics.js';
-import { createWorld, generateUntil, prune, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
+import { createWorld, generateUntil, prune, BRICK_W, gapAt, supportsAt, clearHazardsBeyond, clearRange, layLanding, LANDING_CLEAR } from './world.js';
 import { createBonus, bonusSupports, tickBonus, BONUS_FRAMES, driftClouds } from './bonus.js';
 import { groundTopAt, faceHit, bobFloats, FLOAT_TOP } from './terrain.js';
 import { createAttacks, attackStep, createBlob, shieldBox, BLOB_SPEED, createEnergy, tickEnergy, spendEnergy, createBottle, stepBottle, splashBox, SPLASH_R, createCapsule, GUN_TIERS, fireVolley, CAPSULE_FIRST, CAPSULE_EVERY, BOTTLE2_AHEAD, createRocket, ROCKET_Y } from './fight.js';
@@ -510,14 +510,21 @@ export function createGame(ctx, input, { onGameOver }) {
     p.onGround = true;
   }
 
-  // A brick bonked from below: the glowing one cracks and gives up its seed (spec §6.1).
+  // A brick row bonked from below anywhere: the glowing brick shatters, leaving a hole, and gives up
+  // its seed (spec §6). Once it is gone the row is plain bricks and a bonk does nothing more.
   function onBonk(L) {
-    const left = s.scrollX + s.pip.x;
-    if (!L.glow || left + s.pip.w <= L.glow.x || left >= L.glow.x + L.glow.w) return;
-    s.seeds.push(createSeed(L.glow.x + L.glow.w / 2, L.y));
-    L.glow = null;
+    if (!L.glow) return;
+    const g = L.glow;
+    s.seeds.push(createSeed(g.x + g.w / 2, L.y));
+    const w = s.world;
+    const i = w.platforms.indexOf(L);
+    const piece = (x) => ({ x, y: L.y, w: BRICK_W, h: L.h, solid: L.solid, brick: true, glow: null });
+    w.platforms.splice(i, 1, piece(L.x), piece(L.x + 2 * BRICK_W));
     sfx.powerup();
-    sparkle(L.x + L.w / 2 - s.scrollX, L.y, '#ffe14a');
+    for (let k = 0; k < 10; k++) {
+      s.particles.push({ x: g.x + g.w / 2 - s.scrollX, y: L.y + L.h / 2, vx: (Math.random() - 0.5) * 6, vy: -2 - Math.random() * 3, life: 40, maxLife: 40, size: 7, color: k % 2 ? '#f2b632' : '#9a4a3a' });
+    }
+    sparkle(g.x + g.w / 2 - s.scrollX, L.y, '#ffe14a');
   }
 
   function updateSeeds() {
