@@ -137,7 +137,8 @@ function chainsOf(w) {
   return [...by.values()].map((c) => c.sort((a, b) => a.x - b.x));
 }
 
-test('world: chains start at level 4 and obey spec §3.2 at every level', () => {
+// Levels-and-weather spec §2.2: chains now start at level 2 (CHAIN 0.3, CHAIN_MAX 2); before it, level 4.
+test('world: chains start at level 2 and obey spec §3.2 at every level', () => {
   let chains = 0;
   for (let seed = 1; seed <= 12; seed++) {
     const w = createWorld(mulberry32(seed), { leveled: true });
@@ -146,7 +147,7 @@ test('world: chains start at level 4 and obey spec §3.2 at every level', () => 
       chains++;
       const L = levelSpec(levelAtX(c[0].x));
       const tag = `seed ${seed} level ${L.n} chain at ${Math.round(c[0].x)}`;
-      assert(L.n >= 4, `${tag}: chain before level 4`);
+      assert(L.n >= 2, `${tag}: chain in level 1`);
       assert(c.length >= 2 && c.length <= L.course.chainMax, `${tag}: ${c.length} pieces`);
       const cr = chainReact(L.course.react);
       for (let i = 0; i < c.length; i++) {

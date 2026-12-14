@@ -95,23 +95,30 @@ export const APPLE_TUNE = [
 ];
 
 // The course's difficulty, one row per level (index 0 = level 1), spec §3.1. The columns sit on
-// their own lines so tuning edits one line. Tuned with the course robots in tests/course-robots.test.js:
-// a skilled player (8-frame reactions) clears all 20 levels; a relaxed one (20 frames) runs out of
-// lives in levels 6-10. Its losses only start once chainReact (react - 10) is near its 20 frames
-// and chains run to 4 pieces, hence the step from level 5 to 6. Flyers retune (moves-and-flyers):
-// the robots now crouch under birds and swoopers, hop bats, step aside from rocks, respect solid
-// ledges and land with time to punch what follows, which left the relaxed one surviving past level
-// 10. Levels 6-10 were made harder for it: flyerShare rises to 0.3 by level 8 (levels 11-12 come up
-// to 0.3 so it never drops), hazardShare is 0.9 and chain 0.9 from level 6. The tests check seeds
-// 1-5 for the skilled robot and 1-10 for the relaxed one.
-const REACT = [40, 40, 40, 30, 24, 18, 17, 16, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12];
-const HAZARD_SHARE = [0.73, 0.73, 0.73, 0.8, 0.83, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.91, 0.91, 0.92, 0.92];
-const CHAIN = [0, 0, 0, 0.2, 0.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9];
-const CHAIN_MAX = [0, 0, 0, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
+// their own lines so tuning edits one line. Tuned with the course robots in tests/course-robots.test.js,
+// which play under each level's weather and see only what a player sees (levels-and-weather spec
+// §2.4, §4.5): a skilled player (8-frame reactions) clears all 20 levels without losing a life on
+// seeds 1-5; a relaxed one (20 frames) runs out of lives in levels 3-7 on at least 7 of seeds 1-10,
+// never in 1-2. Spare seeds 11-20 are checked the same way when retuning.
+// Levels 1-5 step up every level (levels-and-weather spec §2.2). The spec's starting rows were
+//   REACT 30/26/22/20/19, CHAIN 0/0.3/0.5/0.7/0.85 and CHAIN_MAX 0/2/3/3/4 (HAZARD_SHARE and
+//   FLYER_SHARE are the spec's). At those the relaxed robot lasted into levels 8-11 on 6 of seeds 1-10,
+//   so levels 3-5 are a step harder: REACT 20/19/18, CHAIN 0.5/0.8/0.9, CHAIN_MAX 3/4/4. The relaxed
+//   robot's losses climb from level 4, where chains first run to 4 pieces with chainReact (react - 10)
+//   at 9 frames, under half its 20 (level 6 before). Every column holds or gets harder from one level
+//   to the next: level 5 meets level 6's row, which is unchanged.
+// Flyers retune (moves-and-flyers): the robots crouch under birds and swoopers, hop bats, step aside
+// from rocks, respect solid ledges and land with time to punch what follows. flyerShare rises to 0.3
+// by level 8 (levels 11-12 come up to 0.3 so it never drops); hazardShare is 0.9 and chain 0.9 from
+// level 6.
+const REACT = [30, 26, 20, 19, 18, 18, 17, 16, 15, 14, 14, 14, 13, 13, 13, 13, 12, 12, 12, 12];
+const HAZARD_SHARE = [0.8, 0.83, 0.86, 0.88, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.91, 0.91, 0.92, 0.92];
+const CHAIN = [0, 0.3, 0.5, 0.8, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9];
+const CHAIN_MAX = [0, 2, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4];
 const PUNCH_SHARE = [0.5, 0.5, 0.5, 0.5, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.58, 0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65];
 const HEART_SHARE = [0.2, 0.2, 0.2, 0.18, 0.17, 0.16, 0.14, 0.13, 0.12, 0.1, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05, 0.05, 0.05, 0.05, 0.05];
 // flyerShare: the chance a hazard is a flyer (spec §5.2): none in level 1, birds from level 2.
-const FLYER_SHARE = [0, 0.08, 0.1, 0.12, 0.14, 0.22, 0.26, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.31, 0.33, 0.33, 0.34, 0.34, 0.35, 0.35];
+const FLYER_SHARE = [0, 0.12, 0.15, 0.18, 0.2, 0.22, 0.26, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.31, 0.33, 0.33, 0.34, 0.34, 0.35, 0.35];
 export const COURSE_TUNE = REACT.map((react, i) => ({
   react, hazardShare: HAZARD_SHARE[i], chain: CHAIN[i], chainMax: CHAIN_MAX[i], punchShare: PUNCH_SHARE[i], heartShare: HEART_SHARE[i], flyerShare: FLYER_SHARE[i],
 }));

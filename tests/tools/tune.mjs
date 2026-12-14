@@ -14,15 +14,23 @@ if (what === 'course' || what === 'all') {
     for (const run of runs) for (const h of run.hits) by[h.level]++;
     return by;
   };
-  const skilled = [1, 2, 3, 4, 5].map((s) => playCourse(s, SKILLED));
-  const relaxed = Array.from({ length: 10 }, (_, i) => playCourse(i + 1, RELAXED));
+  const seeds = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const skilled = seeds(1, 5).map((s) => playCourse(s, SKILLED));
+  const relaxed = seeds(1, 10).map((s) => playCourse(s, RELAXED));
   const sk = lostBy(skilled);
   const rx = lostBy(relaxed);
   for (let n = 1; n <= 20; n++) {
     console.log(`L${String(n).padStart(2)}  skilled lives lost ${String(sk[n]).padStart(2)}   relaxed lives lost ${String(rx[n]).padStart(2)}   flyers ${levelSpec(n).course.flyerShare}`);
   }
-  console.log(`skilled hits: ${JSON.stringify(skilled.map((run) => run.hits))}`);
-  console.log(`relaxed died at levels: ${relaxed.map((run) => run.diedAt ?? '-').join(' ')}`);
+  // The bars (levels-and-weather spec §2.4): the skilled robot loses no life; the relaxed one runs
+  // out of lives in levels 3-7, never in 1-2. Spare seeds 11-20 check the tuning is not seed luck.
+  const inBand = (runs) => runs.filter((run) => run.diedAt !== null && run.diedAt >= 3 && run.diedAt <= 7).length;
+  const report = (tag, sks, rxs) => {
+    console.log(`${tag} skilled lives lost per seed: ${sks.map((run) => run.hits.length).join(' ')}   hits ${JSON.stringify(sks.map((run) => run.hits))}`);
+    console.log(`${tag} relaxed died at levels: ${rxs.map((run) => run.diedAt ?? '-').join(' ')}   in L3-7: ${inBand(rxs)}/${rxs.length}`);
+  };
+  report('seeds 1-5/1-10:', skilled, relaxed);
+  report('spare seeds 11-20:', seeds(11, 20).map((s) => playCourse(s, SKILLED)), seeds(11, 20).map((s) => playCourse(s, RELAXED)));
 }
 
 if (what === 'fights' || what === 'all') {

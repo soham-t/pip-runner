@@ -7,8 +7,11 @@ import { headless, step } from './headless.js';
 
 // World and fight of seed 11 at level 1. Recorded before Task 3 (start level 1 unchanged); re-recorded
 // in Task 4, when level 1's speed rose from 4 to 4.6 and gaps came out wider (it was
-// [269,30750,8050,15050,[["spikes",2444],["spikes",2919]],[[1955,80]]]).
-const FINGERPRINT_SEED_11 = '[269,30750,8050,15050,[["spikes",2649],["spikes",3186]],[[2086,92]]]';
+// [269,30750,8050,15050,[["spikes",2444],["spikes",2919]],[[1955,80]]]), and in Task 8, when level 1's
+// course row took the spec's REACT 30 (was 40) and HAZARD_SHARE 0.8 (was 0.73). REACT alone moves
+// it: the clear run after each segment is a full jump plus REACT frames, so hazards come sooner (it was
+// [269,30750,8050,15050,[["spikes",2649],["spikes",3186]],[[2086,92]]]).
+const FINGERPRINT_SEED_11 = '[269,30750,8050,15050,[["spikes",2511],["spikes",3002]],[[1994,92]]]';
 
 test('flow: crossing a level mark raises the level and celebrates; Pip never stops', () => {
   const r = headless();

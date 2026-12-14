@@ -84,7 +84,7 @@ test('flyers: a rock\'s shadow comes 60 frames before impact, where an unsteered
 
 test('flyers: levels add them at their flyer share; none in level 1', () => {
   eq(levelSpec(1).course.flyerShare, 0);
-  eq(levelSpec(2).course.flyerShare, 0.08);
+  eq(levelSpec(2).course.flyerShare, 0.12); // levels-and-weather spec §2.2 (was 0.08)
   assert(levelSpec(15).course.flyerShare >= 0.3, 'about a third by level 15');
   eq(levelSpec(20).course.flyerShare, 0.35);
   const count = Array(21).fill(0);

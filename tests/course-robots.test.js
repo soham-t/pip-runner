@@ -1,7 +1,12 @@
 // Course-only robot players (spec §7.1): fights off, sky doors removed, 3 lives, hearts taken when
-// touched. A skilled robot must clear all 20 levels without losing a life; a relaxed one must run
-// out of lives in levels 6-10. COURSE_TUNE in js/levels.js is tuned until both hold.
-import { test, assert } from './harness.js';
+// touched. They play under each level's weather and see only what a player sees (levels-and-weather
+// spec §4.5): fog cuts their sight at vis past Pip's front edge (a lightning flash shows them nothing
+// more), and their simulator drifts Pip with the wind blowing now and slides him on ice. A skilled
+// robot must clear all 20 levels without losing a life on seeds 1-5; a relaxed one must run out of
+// lives in levels 3-7 on at least 7 of seeds 1-10, never in 1-2 (spec §2.4). COURSE_TUNE in
+// js/levels.js (and the WEATHER table in js/weather.js, within its fairness floor) is tuned until both
+// hold; node tests/tools/tune.mjs course also reports spare seeds 11-20.
+import { test, assert, eq } from './harness.js';
 import { headless, clearCourse } from './headless.js';
 import { createInput } from '../js/input.js';
 import { mulberry32, randInt } from '../js/rng.js';
@@ -11,6 +16,7 @@ import { supportsAt, PUNCH_FRAMES } from '../js/world.js';
 import { faceHit, bobFloats } from '../js/terrain.js';
 import { W, H, PUNCH_REACH, PX_PER_M, PIP_MIN_X, PIP_WALK, PIP_H, CROUCH_H, HEAD_TOP, PUNCH_COOLDOWN_MS, FRAME_MS } from '../js/constants.js';
 import { LEVEL_COUNT, LEVEL_M } from '../js/levels.js';
+import { viewEdgeX, visNow, sightVis, windNow, iceOn, ICE_SLIDE, ICE_DECAY, ICE_WALK_ACCEL } from '../js/weather.js';
 
 export const SKILLED = { react: 8, jitter: 0 };
 export const RELAXED = { react: 20, jitter: 4 };
@@ -35,7 +41,7 @@ const STEERS = [[0, 0, 0], [0, 0, -1], [0, -1, 0], [0, -1, -1], [-1, 0, 0], [-1,
   .map(([now, air, land]) => ({ now, air, land }));
 const RUN = STEERS[0];
 const HOME_X = 300; // the robot's spot: forward enough to hold back on floats, back enough to see ahead
-const HOME = { now: 1, air: 1, land: 1 }; // walk right, back to that spot
+const HOME = { now: 1, air: 1, land: 1 }; // walk back to that spot (left too, if wind or ice put Pip past it)
 
 // A bird or a low swooper is over, or about to be over, Pip's box at world x `left`.
 function headThreat(flyers, left, w, speed) {
@@ -43,37 +49,67 @@ function headThreat(flyers, left, w, speed) {
     && o.x < left + w + (speed + FLYER_VX) * CROUCH_LEAD && o.x + o.w > left - 4);
 }
 
-// Pip's x after one frame of steering, as the game walks him; walking right stops at the robot's spot.
-function walkTo(x, dir) {
-  if (dir < 0) return Math.max(PIP_MIN_X, x - PIP_WALK);
-  if (dir > 0 && x + PIP_WALK <= HOME_X) return x + PIP_WALK;
-  return x;
+// The walk key the robot holds for a steer with Pip at x (-1 left, 1 right, 0 none): steer 1 walks
+// towards the robot's spot from either side and stops there.
+function keyFor(x, dir) {
+  if (dir < 0) return -1;
+  if (dir === 0) return 0;
+  if (x + PIP_WALK <= HOME_X) return 1;
+  return x - PIP_WALK >= HOME_X ? -1 : 0;
 }
 
-// What a player can see of the obstacles: those whose front is on screen, less any rock whose
-// shadow has not appeared yet (the game draws neither rock nor shadow until then).
+// Pip's walk limits, as js/game.js clamps him (clampX).
+const clampX = (x, pipW) => Math.min(W / 2 - pipW, Math.max(PIP_MIN_X, x));
+
+// One frame of steering, as js/game.js walks Pip (walk): m.x his x, m.v his walk speed. On ice the
+// speed ramps by ICE_WALK_ACCEL a frame towards the key's, and a walk limit stops it dead.
+function walkStep(m, dir, ice, pipW) {
+  const key = keyFor(m.x, dir);
+  if (ice) {
+    m.v += Math.max(-ICE_WALK_ACCEL, Math.min(ICE_WALK_ACCEL, key * PIP_WALK - m.v));
+    const x = clampX(m.x + m.v, pipW);
+    if (x !== m.x + m.v) m.v = 0;
+    m.x = x;
+  } else {
+    m.v = 0;
+    if (key) m.x = clampX(m.x + key * PIP_WALK, pipW);
+  }
+}
+
+// How far ahead a player sees (world x): the screen's right edge, or in fog vis past Pip's front edge
+// (levels-and-weather spec §4.5). A lightning flash shows a player more for 8 frames; the robots never
+// react to it (flash: false).
+function sightEdge(st) {
+  return Math.min(st.scrollX + W, viewEdgeX(st.scrollX, st.pip, st.weather, { flash: false }));
+}
+
+// What a player can see of the obstacles: those whose front is in sight (see sightEdge), less any
+// rock whose shadow has not appeared yet (the game draws neither rock nor shadow until then).
 function inView(st) {
-  const edge = st.scrollX + W;
+  const edge = sightEdge(st);
   return st.world.obstacles.filter((o) => o.x < edge && !(o.type === 'rock' && o.t === null));
 }
 
-// What a player sees: the course up to the screen's right edge. Gaps, steps and floats are cut at
-// the edge (floats copied, as they bob); an obstacle counts once its front is on screen (see
-// inView); anything that starts past the edge is left out.
-function onScreen(st) {
-  const edge = st.scrollX + W;
+// What a player sees: the course up to the screen's right edge, or the fog's (see sightEdge). Steps
+// and floats are cut at the edge (floats copied, as they bob); an obstacle counts once its front is
+// in sight (see inView); anything that starts past the edge is left out. A pit or pool that runs
+// into the edge is taken to run on for a screen more: its far end is unseen, and a player would not
+// count on ground there (in fog, a tailwind can carry a jump to the edge).
+export function onScreen(st) {
+  const edge = sightEdge(st);
   const cut = (list) => list.filter((o) => o.x < edge).map((o) => ({ ...o, w: Math.min(o.w, edge - o.x) }));
+  const runOn = (list) => list.filter((o) => o.x < edge).map((o) => (o.x + o.w > edge ? { ...o, w: edge - o.x + W } : o));
   const obstacles = inView(st);
   return {
-    gaps: cut(st.world.gaps), steps: cut(st.world.steps), platforms: cut(st.world.platforms), obstacles,
+    gaps: runOn(st.world.gaps), steps: cut(st.world.steps), platforms: cut(st.world.platforms), obstacles,
     flyers: obstacles.filter((o) => o.flyer).map((o) => ({ ...o })),
   };
 }
 
-// A fingerprint of what is on screen ahead of Pip: how many starts and far ends of gaps, steps,
-// floats and obstacles are in view. It changes when something new comes on screen.
+// A fingerprint of what is in sight ahead of Pip: how many starts and far ends of gaps, steps,
+// floats and obstacles are in view. It changes when something new comes into sight.
 function sight(st) {
-  const edge = st.scrollX + W;
+  const edge = sightEdge(st);
   const ahead = st.scrollX + st.pip.x;
   let n = 0;
   const w = st.world;
@@ -85,19 +121,27 @@ function sight(st) {
 
 // Plays Pip's body forward from this frame against the real world without changing it.
 // wait: the update (0 = the coming one) on which jump is pressed, Infinity for never; hold: frames
-// it is held. With mustPass >= 0, the run ends when that jump lands, and counts as safe only if it
-// lands after frame mustPass (past the danger); with `after` > 0 Pip must then also still be on the
-// ground, untouched, that many frames after landing (time to react before the next jump). steer:
-// how Pip walks before the jump, in the air and after landing (see STEERS). duck: the robot crouches
-// under birds and swoopers while on the ground, from frame duck.from on and duck.react frames after
-// any landing (duck.crouching: it is down already). duck.punch: the first frame it may punch (its
+// it is held. With a danger `pass` ({ f, x }: the frame Pip would meet it without jumping, and his
+// world left then), the run ends when that jump lands, and counts as safe only if it lands past the
+// danger: after frame pass.f, and with his left at pass.x or beyond (a jump that walks back in the
+// air can land late yet short of it, on the ground before it); with `after` > 0 Pip must then also
+// still be on the ground, untouched, that many frames after landing (time to react before the next
+// jump). steer: how Pip walks before the jump, in the air and after landing (see STEERS). duck: the
+// robot crouches under birds and swoopers while on the ground, from frame duck.from on and
+// duck.react frames after any landing (duck.crouching: it is down already). duck.punch: the first frame it may punch (its
 // reaction time and the punch cooldown). It punches walls and Grumbles as it does in play, only when
 // free to act (react frames after a landing, punch or crouch), so landing too close to one is a hit.
-// Floats bob, flyers move and the scroll speeds up as in the game; brick ledges are solid. Only
-// what is on screen now counts (see onScreen): past the right edge the robot assumes flat, empty
-// ground. Returns the frame on which Pip leaves the ground he falls from, runs into a step or ledge
-// face, touches a hazard or has no ground to jump from, else Infinity.
-export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer = RUN, duck = { from: 0, react: 0 }) {
+// Floats bob, flyers move and the scroll speeds up as in the game; brick ledges are solid. Weather
+// plays as in the game (levels-and-weather spec §4.2): the wind blowing now (a player sees the
+// current gust, not the next) drifts Pip while airborne; on ice a landing slides him forward and his
+// walk ramps up and down. Only what is in sight now counts (see onScreen): past the right edge, or
+// the fog's, the robot assumes flat, empty ground (but a pit running into it runs on). Returns the
+// frame on which Pip leaves the ground he falls from, runs into a step or ledge face, touches a
+// hazard or has no ground to jump from, else Infinity. at: if given, at.x is set to Pip's world
+// left on that frame.
+export function simulate(st, wait, hold, frames, pass = null, after = 0, steer = RUN, duck = { from: 0, react: 0 }, at = null) {
+  const lefts = []; // Pip's world left on each frame, for `at`
+  const end = (f) => { if (at) at.x = lefts[f]; return f; };
   const w = onScreen(st);
   const b = createBody(0, st.pip.y, st.pip.w, st.pip.h);
   Object.assign(b, { vy: st.pip.vy, onGround: st.pip.onGround, holdFrames: st.pip.holdFrames });
@@ -108,7 +152,10 @@ export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer
   let scroll = st.scrollX;
   let speed = st.speed;
   let speedT = st.speedT;
-  let px = st.pip.x;
+  const walker = { x: st.pip.x, v: st.walkV };
+  const wind = windNow(st.weather);
+  const ice = iceOn(st.weather);
+  let slide = ice ? st.slide : 0;
   let phase = 'now';
   let landed = Infinity; // the frame the jump landed past the danger
   let airFrom = b.onGround ? Infinity : 0; // the frame Pip last left the ground
@@ -117,7 +164,7 @@ export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer
   let fist = 0; // frames the punch has left
   let crouched = !!duck.crouching;
   for (let f = 0; f < frames; f++) {
-    const front = scroll + px + b.w; // what the robot sees before this frame, as in courseRobot
+    const front = scroll + walker.x + b.w; // what the robot sees before this frame, as in courseRobot
     if (f >= punchFrom && punchable.some((o) => o.alive && o.x - front <= PUNCH_REACH + speed * 2 && o.x + o.w > front)) {
       fist = PUNCH_FRAMES;
       punchFrom = f + Math.max(duck.react, PUNCH_CD);
@@ -127,13 +174,21 @@ export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer
     else speed = st.speedTo;
     scroll += speed;
     if (f === wait && startJump(b)) phase = 'air';
-    px = walkTo(px, steer[phase]);
-    const left = scroll + px;
-    if (faceHit(w, left, left + b.w, b.y + b.h) !== null) return f;
+    walkStep(walker, steer[phase], ice, b.w);
+    let left = scroll + walker.x;
+    lefts[f] = left;
+    if (faceHit(w, left, left + b.w, b.y + b.h) !== null) return end(f);
     bobFloats(w, st.clock + f + 1, b, left);
     const prev = { x: left - speed, y: b.y, w: b.w, h: b.h };
     const wasGround = b.onGround;
     stepBody(b, f >= wait && f < wait + hold, supportsAt(w, left, left + b.w));
+    if (wind && !b.onGround) walker.x = clampX(walker.x + wind, b.w); // the weather moves Pip as js/game.js tickRun does
+    if (ice) {
+      if (b.onGround && !wasGround) slide = ICE_SLIDE;
+      if (slide > 0) { walker.x = clampX(walker.x + slide, b.w); slide = Math.max(0, slide - ICE_DECAY); }
+    }
+    left = scroll + walker.x;
+    lefts[f] = left;
     if (b.onGround && !wasGround) {
       duckFrom = Math.max(duckFrom, f + duck.react);
       punchFrom = Math.max(punchFrom, f + duck.react);
@@ -148,30 +203,30 @@ export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer
     const h = crouched ? CROUCH_H : PIP_H;
     if (b.h !== h) setSize(b, b.w, h);
     const { bonk, face } = ledgeContact(ledges, prev, { x: left, y: b.y, w: b.w, h: b.h });
-    if (face) return f;
+    if (face) return end(f);
     if (bonk) { b.y = bonk.y + bonk.h; b.vy = 0; b.holdFrames = 99; }
     if (b.onGround) airFrom = Infinity;
     else if (airFrom === Infinity) airFrom = f;
-    if (b.y > H) return airFrom;
+    if (b.y > H) return end(airFrom);
     const me = shrink({ x: left, y: b.y, w: b.w, h: b.h }, 4);
-    for (const o of still) if (aabb(me, shrink(o, 4))) return f;
-    for (const o of w.flyers) if (o.alive && aabb(me, shrink(o, 4))) return f;
+    for (const o of still) if (aabb(me, shrink(o, 4))) return end(f);
+    for (const o of w.flyers) if (o.alive && aabb(me, shrink(o, 4))) return end(f);
     if (fist > 0) {
       fist--;
       const box = { x: left + b.w, y: b.y + 8, w: PUNCH_REACH, h: b.h - 16 };
       for (const o of punchable) if (o.alive && aabb(box, o)) o.alive = false;
     }
-    for (const o of punchable) if (o.alive && aabb(me, shrink(o, 4))) return f;
+    for (const o of punchable) if (o.alive && aabb(me, shrink(o, 4))) return end(f);
     for (const q of barrels) { // barrels roll toward Pip once they are on screen, as in the game
       if (q.x - scroll < W + 20) q.active = true;
       if (q.active) q.x += q.o.vx;
-      if (aabb(me, shrink({ x: q.x, y: q.o.y, w: q.o.w, h: q.o.h }, 4))) return f;
+      if (aabb(me, shrink({ x: q.x, y: q.o.y, w: q.o.w, h: q.o.h }, 4))) return end(f);
     }
     if (landed < Infinity && f >= landed + after) return b.onGround ? Infinity : f;
     if (phase === 'air' && b.onGround) {
       phase = 'land';
-      if (mustPass >= 0) {
-        if (f <= mustPass) return f;
+      if (pass) {
+        if (f <= pass.f || left < pass.x) return end(f);
         if (!after) return Infinity;
         landed = f;
       }
@@ -184,18 +239,22 @@ export function simulate(st, wait, hold, frames, mustPass = -1, after = 0, steer
 // jump first. A skilled reader also looks past the landing: it first wants a moment that leaves
 // its reaction time plus ROOM frames of ground after it, with the least steering that gets it
 // (walking back to its spot if it can), and only then settles for any safe landing. With nothing
-// safe, jump now and hope.
+// safe, it runs on and jumps at the last moment (a full jump), seeing as much as it can first; it
+// thinks again before then as more comes into sight.
 function planJump(st, react, duck) {
-  const steers = walkTo(st.pip.x, 1) > st.pip.x ? [HOME, ...STEERS] : STEERS;
-  const dangers = new Map();
+  const steers = keyFor(st.pip.x, 1) !== 0 ? [HOME, ...STEERS] : STEERS;
+  const dangers = new Map(); // per steer before the jump: where running on meets the danger
   for (const { now } of steers) {
-    if (!dangers.has(now)) dangers.set(now, simulate(st, Infinity, 0, 2 * LOOK, -1, 0, { now, air: now, land: now }, duck));
+    if (dangers.has(now)) continue;
+    const at = {};
+    const f = simulate(st, Infinity, 0, 2 * LOOK, null, 0, { now, air: now, land: now }, duck, at);
+    dangers.set(now, { f, x: at.x });
   }
   for (const after of [...ROOM.map((n) => react + n), 0]) {
     for (const steer of steers) {
       const danger = dangers.get(steer.now);
-      if (danger === Infinity || (!after && steer.land)) continue;
-      const last = Math.min(MAX_WAIT, danger);
+      if (danger.f === Infinity || (!after && steer.land)) continue;
+      const last = Math.min(MAX_WAIT, danger.f);
       for (const hold of HOLDS) {
         let first = -1;
         let end = -1;
@@ -207,7 +266,7 @@ function planJump(st, react, duck) {
       }
     }
   }
-  return { wait: 0, hold: HOLDS[0], steer: RUN };
+  return { wait: Math.max(0, Math.min(MAX_WAIT, dangers.get(0).f) - 2), hold: HOLDS[0], steer: RUN };
 }
 
 // A course player. who.react: frames it needs after landing or punching before it acts again;
@@ -253,17 +312,18 @@ export function courseRobot(r, who, seed) {
     if (threat && !crouching && busy === 0 && hold === 0 && !(plan && plan.fixed)) {
       r.input.press('crouch'); crouching = true; busy = who.react; plan = null;
     } else if (!threat && crouching) { r.input.release('crouch'); crouching = false; }
-    // Until it commits, the robot thinks again when more comes on screen, and every REPLAN frames.
-    if (plan && !plan.fixed && (sight(st) !== plan.sight || ++plan.age >= REPLAN)) plan = null;
+    // Until it commits, the robot thinks again when more comes into sight, when the wind arrow
+    // changes (a new gust), and every REPLAN frames.
+    if (plan && !plan.fixed && (sight(st) !== plan.sight || windNow(st.weather) !== plan.wind || ++plan.age >= REPLAN)) plan = null;
     if (!plan && hold === 0 && busy === 0 && quiet === 0 && p.onGround) {
       phase = 'now';
-      const home = walkTo(p.x, 1) > p.x;
-      if (home && simulate(st, Infinity, 0, LOOK, -1, 0, HOME, duck) === Infinity) { steer = HOME; quiet = QUIET; }
-      else if (simulate(st, Infinity, 0, LOOK, -1, 0, RUN, duck) === Infinity) { steer = RUN; quiet = QUIET; }
+      const home = keyFor(p.x, 1) !== 0;
+      if (home && simulate(st, Infinity, 0, LOOK, null, 0, HOME, duck) === Infinity) { steer = HOME; quiet = QUIET; }
+      else if (simulate(st, Infinity, 0, LOOK, null, 0, RUN, duck) === Infinity) { steer = RUN; quiet = QUIET; }
       // Walking back only puts most dangers off; a sensible player does it for a falling rock alone.
-      else if (inView(st).some((o) => o.type === 'rock' && o.alive) && simulate(st, Infinity, 0, LOOK, -1, 0, BACK, duck) === Infinity) { steer = BACK; quiet = QUIET; }
+      else if (inView(st).some((o) => o.type === 'rock' && o.alive) && simulate(st, Infinity, 0, LOOK, null, 0, BACK, duck) === Infinity) { steer = BACK; quiet = QUIET; }
       else {
-        plan = { ...planJump(st, who.react, duck), sight: sight(st), fixed: false, age: 0 };
+        plan = { ...planJump(st, who.react, duck), sight: sight(st), wind: windNow(st.weather), fixed: false, age: 0 };
         steer = plan.steer;
       }
     }
@@ -287,17 +347,17 @@ export function courseRobot(r, who, seed) {
     if (seen && phase !== 'now') {
       if (noticed === Infinity && inView(st).some((o) => o.alive && !seen.has(o))) noticed = frame;
       if (frame - noticed >= who.react) {
-        if (simulate(st, Infinity, 0, LOOK, -1, 0, RUN, duck) === Infinity) steer = RUN;
+        if (simulate(st, Infinity, 0, LOOK, null, 0, RUN, duck) === Infinity) steer = RUN;
         seen = null;
       }
     }
     if (hold > 0) hold--;
     else r.input.release('jump');
-    const dir = steer[phase];
+    const key = keyFor(p.x, steer[phase]);
     r.input.release('left');
     r.input.release('right');
-    if (dir < 0) r.input.press('left');
-    else if (dir > 0 && walkTo(p.x, 1) > p.x) r.input.press('right');
+    if (key < 0) r.input.press('left');
+    else if (key > 0) r.input.press('right');
   };
 }
 
@@ -330,12 +390,12 @@ test('course robots: a skilled player (8-frame reactions) clears all 20 levels w
   }
 });
 
-test('course robots: a relaxed player (20-frame reactions, ±4 frames off) runs out of lives in levels 6-10, never in 1-3', () => {
+test('course robots: a relaxed player (20-frame reactions, ±4 frames off) runs out of lives in levels 3-7, never in 1-2', () => {
   const died = [];
   for (let seed = 1; seed <= 10; seed++) died.push(playCourse(seed, RELAXED).diedAt);
-  assert(died.every((n) => n === null || n > 3), `died in levels 1-3: ${died.join(' ')}`);
-  const inBand = died.filter((n) => n !== null && n >= 6 && n <= 10).length;
-  assert(inBand >= 7, `only ${inBand}/10 died in levels 6-10: ${died.map((n) => n ?? '-').join(' ')}`);
+  assert(died.every((n) => n === null || n > 2), `died in levels 1-2: ${died.join(' ')}`);
+  const inBand = died.filter((n) => n !== null && n >= 3 && n <= 7).length;
+  assert(inBand >= 7, `only ${inBand}/10 died in levels 3-7: ${died.map((n) => n ?? '-').join(' ')}`);
 });
 
 // Spec §5.2: a rock aims where an unsteered Pip would be, and its 60-frame shadow is more than any
@@ -396,7 +456,29 @@ function withHiddenRock(world, st) {
   return { ...world, obstacles: [...world.obstacles, makeFlyer('rock', st.scrollX + st.pip.x + 300, st.speed)] };
 }
 
-const TWINS = [['junk past the screen edge', withJunkPastEdge], ['a rock with no shadow yet', withHiddenRock]];
+// The real world plus junk between the fog's far edge and the screen's right edge (levels-and-weather
+// spec §4.5): a player sees none of it, so a robot that sees only what a player sees decides as it does
+// without it. Where there is no fog (or it reaches past the screen) nothing is added.
+function withJunkPastFog(world, st) {
+  const edge = viewEdgeX(st.scrollX, st.pip, st.weather, { flash: false });
+  const right = st.scrollX + W;
+  if (edge >= right) return world;
+  const gaps = [...world.gaps];
+  const steps = [...world.steps];
+  const platforms = [...world.platforms];
+  const obstacles = [...world.obstacles];
+  for (let x = edge + 1; x < right; x += 160) {
+    gaps.push({ x, w: 60, kind: 'pit' });
+    steps.push({ x: x + 70, w: 30, h: 120 });
+    platforms.push({ x: x + 100, y: 452, w: 40, h: 16, kind: 'log', bob: true, baseY: 452, phase: 1 });
+    obstacles.push({ type: 'spikes', x: x + 20, y: 430, w: 40, h: 30, alive: true, punchable: false });
+    obstacles.push({ type: 'wall', x: x + 110, y: 290, w: 40, h: 170, alive: true, punchable: true });
+    obstacles.push(makeFlyer('bird', x + 80, 8));
+  }
+  return { ...world, gaps, steps, platforms, obstacles };
+}
+
+const TWINS = [['junk past the screen edge', withJunkPastEdge], ['a rock with no shadow yet', withHiddenRock], ['junk past the fog edge', withJunkPastFog]];
 
 // Plays a course run with `who` and one twin robot per TWINS world, which adds only things a player
 // cannot see. Returns the reaction-rule breaches (a jump, punch or crouch press fewer than react - 1
@@ -450,4 +532,39 @@ test('course robots: they react (jump, punch, crouch) no faster than their react
     assert(breaches.length === 0, `${tag}: ${breaches.length} early presses, first ${breaches[0]}`);
     TWINS.forEach(([what], i) => assert(differs[i] < 0, `${tag}: ${what} changed its input at frame ${differs[i]}`));
   }
+});
+
+// Spec §4.5: in fog the robots see what a player sees, the course up to vis past Pip's front edge.
+// Level 8 (heavy fog) with a cleared course: a spike past the edge but still on screen is left out,
+// and a pit running into the fog runs on (its real far end is not used).
+test('course robots: in fog they see only up to the fog edge, not to the screen edge', () => {
+  const r = headless(1);
+  const st = r.st;
+  r.game.debug.jumpTo(8, 100);
+  clearCourse(st);
+  const edge = viewEdgeX(st.scrollX, st.pip, st.weather, { flash: false });
+  assert(edge < st.scrollX + W - 100, `level 8: the fog edge ${edge - st.scrollX} is not on screen`);
+  const near = { type: 'spikes', x: edge - 120, y: 430, w: 60, h: 30, alive: true, punchable: false };
+  const far = { type: 'spikes', x: edge + 20, y: 430, w: 60, h: 30, alive: true, punchable: false };
+  st.world.obstacles.push(near, far);
+  st.world.gaps.push({ x: edge - 40, w: 120, kind: 'pit' });
+  const seen = onScreen(st);
+  assert(seen.obstacles.includes(near), 'it missed the spike before the fog edge');
+  assert(!seen.obstacles.includes(far), 'it saw the spike past the fog edge (still on screen)');
+  eq(seen.gaps.map((g) => g.w), [40 + W], 'the pit runs on into the fog: its far end is unseen');
+});
+
+// Spec §4.5: lightning lifts the fog for a player for 8 frames, but gives the robots no extra sight.
+test('course robots: lightning gives them no extra sight; they still stop at vis', () => {
+  const r = headless(1);
+  const st = r.st;
+  r.game.debug.jumpTo(14, 100);
+  clearCourse(st);
+  st.weather.flash = 8;
+  eq(visNow(st.weather), Infinity, 'the flash lifts the fog for the player');
+  const edge = st.scrollX + st.pip.x + st.pip.w + sightVis(st.weather);
+  assert(edge < st.scrollX + W - 100, 'level 14: the fog edge is on screen');
+  const far = { type: 'spikes', x: edge + 20, y: 430, w: 60, h: 30, alive: true, punchable: false };
+  st.world.obstacles.push(far);
+  assert(!onScreen(st).obstacles.includes(far), 'the robot saw past vis in a lightning flash');
 });

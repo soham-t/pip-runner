@@ -99,18 +99,22 @@ test('levels: COURSE_TUNE has a row per level; react falls to 12, shares rise, h
   eq(COURSE_TUNE.length, 20);
   for (let n = 1; n <= 20; n++) eq(levelSpec(n).course, COURSE_TUNE[n - 1], `level ${n} reads its row`);
   const col = (k) => COURSE_TUNE.map((row) => row[k]);
-  eq({ ...COURSE_TUNE[1], flyerShare: 0 }, COURSE_TUNE[0], 'levels 1 and 2 match, apart from birds at level 2');
-  eq({ ...COURSE_TUNE[2], flyerShare: 0 }, COURSE_TUNE[0], 'levels 1 and 3 match, apart from flyers');
-  assert(COURSE_TUNE[0].react >= 40, 'levels 1-3 keep at least today\'s reaction room');
-  assert(COURSE_TUNE[0].hazardShare <= 0.73, 'levels 1-3 are no denser than today');
-  eq(col('chain').slice(0, 3), [0, 0, 0], 'no chains before level 4');
+  // Levels-and-weather spec §2.2: levels 1-5 step up every level from a harder start (level 1 was
+  // react 40, hazardShare 0.73, with levels 1-3 alike and no chains before level 4).
+  eq([COURSE_TUNE[0].chain, COURSE_TUNE[0].chainMax, COURSE_TUNE[0].flyerShare], [0, 0, 0], 'level 1 has no chains and no flyers');
+  assert(COURSE_TUNE[0].react < 40 && COURSE_TUNE[0].hazardShare > 0.73, 'level 1 is harder than the old level 1');
+  assert(col('chain')[1] > 0, 'chains from level 2');
+  for (let i = 1; i < 5; i++) {
+    const [a, b] = [COURSE_TUNE[i - 1], COURSE_TUNE[i]];
+    assert(b.react < a.react || b.hazardShare > a.hazardShare || b.chain > a.chain || b.flyerShare > a.flyerShare, `level ${i + 1} is no harder than level ${i}`);
+  }
   for (let i = 1; i < 20; i++) {
     assert(col('react')[i] <= col('react')[i - 1], `react rises at level ${i + 1}`);
     for (const k of ['hazardShare', 'chain', 'chainMax', 'punchShare']) assert(col(k)[i] >= col(k)[i - 1], `${k} drops at level ${i + 1}`);
     assert(col('heartShare')[i] <= col('heartShare')[i - 1], `heartShare rises at level ${i + 1}`);
   }
   assert(col('react').every((r) => r >= 12), 'react never below 12 frames');
-  for (let n = 4; n <= 20; n++) {
+  for (let n = 2; n <= 20; n++) {
     const m = COURSE_TUNE[n - 1].chainMax;
     assert(m >= 2 && m <= 4, `chainMax ${m} at level ${n}`);
   }
