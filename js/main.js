@@ -7,7 +7,7 @@ import {
   allTimeBoard, isNewAllTimeBest, mergeRuns, loadAllTime, addToAllTime, boardRow,
 } from './scores.js';
 import { saveSession, loadSavedRuns, browserDeps, singleFlight } from './save.js';
-import { readProgress, recordLevel, pickLevel } from './progress.js';
+import { readProgress, recordLevel, pickLevel, seedProgress } from './progress.js';
 import { levelSpec } from './levels.js';
 import { unlockAudio, setMuted, isMuted } from './audio.js';
 
@@ -109,6 +109,7 @@ function openNameScreen() {
     ? `This session: ${plural(n, 'run')} so far. Save from the game-over screen.`
     : 'A new session starts now. Scores are saved when you end the session.';
   $('btn-redownload').classList.toggle('hidden', !loadSessionFromStorage(store, LAST_SAVED_KEY));
+  seedProgress(store, [...savedRuns, ...session.runs]); // levels reached before progress was recorded
   renderPicker();
   show('screen-name');
   if (!isTouch) $('player-name').focus();
@@ -200,7 +201,11 @@ function setBoardMode(mode) {
 async function refreshSavedRuns(ask = false) {
   const result = await loadSavedRuns(browserDeps(explainFolderPick), { ask });
   if (result.status !== 'none') fileStatus = result.status;
-  if (result.status === 'ok') savedRuns = mergeRuns(result.runs, loadAllTime(store));
+  if (result.status === 'ok') {
+    savedRuns = mergeRuns(result.runs, loadAllTime(store));
+    seedProgress(store, savedRuns); // the scores file may know levels this browser's record doesn't
+    if (visibleOverlay() === 'screen-name') renderPicker();
+  }
   if (visibleOverlay() === 'screen-over') renderBoard();
   return result;
 }
