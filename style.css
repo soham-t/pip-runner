@@ -68,7 +68,7 @@ button.link { border: none; box-shadow: none; background: none; padding: 4px; fo
   #screen-name label { display: none; }
   #screen-name input { font-size: 16px; padding: 5px 10px; margin-bottom: 4px; }
   #screen-name .pick-label { font-size: 12px; }
-  .level-pick { gap: 3px; margin: 3px 0 6px; flex-wrap: nowrap; }
+  .level-pick { gap: 3px; margin: 3px 0 6px; }
   .level-pick button { width: 26px; height: 28px; font-size: 12px; border-width: 2px; border-radius: 6px; }
   #btn-play { font-size: 17px; padding: 6px 16px; }
   #screen-name .controls { margin: 6px 0 0; font-size: 11px; }

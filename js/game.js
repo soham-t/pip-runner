@@ -42,6 +42,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     debug: {
       get ctx() { return ctx; },
       get state() { return s; },
+      score: () => runScore(),
       // Tests only: put Pip at `intoM` metres into level n, on a clear screen.
       jumpTo(n, intoM = 0) {
         const spec = levelSpec(n);
@@ -105,6 +106,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
   // Books the fight of level n; there is none after the last level, where the boss takes over.
   const nextFight = (n) => (n <= LEVEL_COUNT ? fightAtM(s.rng, n) : Infinity);
   const pipBox = () => ({ x: s.pip.x, y: s.pip.y, w: s.pip.w, h: s.pip.h });
+  // Score counts the distance run in this run, not the offset a later start level begins at.
+  const runScore = () => computeScore({ ...totals(), distanceM: totals().distanceM - levelStartX(s.startLevel) / C.PX_PER_M });
   const totals = () => ({ coins: s.coins, punched: s.punched, banknotes: s.banknotes, fights: s.fights, points: s.points, distanceM: s.scrollX / C.PX_PER_M });
 
   function canShield() {
@@ -209,7 +212,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       const cause = s.phase === 'victory' ? 'victory' : s.cause;
       s.phase = 'over';
       onGameOver({
-        player: s.player, ...totals(), score: computeScore(totals()), level: s.level, startLevel: s.startLevel, champion: s.champion, endedAt: new Date().toISOString(),
+        player: s.player, ...totals(), score: runScore(), level: s.level, startLevel: s.startLevel, champion: s.champion, endedAt: new Date().toISOString(),
       }, cause);
     }
   }
@@ -952,7 +955,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     art.drawPip(ctx, pipBox(), { pose: s.pip.onGround ? 'run' : 'jump', t: s.clock, rainbow: s.powers.star > 0 });
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
-      score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: s.scrollX / C.PX_PER_M, level: s.level,
+      score: runScore(), coins: s.coins, lives: Math.max(0, s.lives), distanceM: s.scrollX / C.PX_PER_M, level: s.level,
       combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
     });
     if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
@@ -1038,7 +1041,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     if (s.shielding) art.drawShield(ctx, shieldBox(s.pip), s.clock);
     art.drawParticles(ctx, s.particles);
     art.drawHud(ctx, {
-      score: computeScore(totals()), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level,
+      score: runScore(), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level,
       combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
     });
     if (canShield()) art.drawEnergy(ctx, s.energy.e / C.SHIELD_MAX, s.energy.locked);

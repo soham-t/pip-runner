@@ -99,3 +99,21 @@ test('flow: the game-over run records the level it started at', () => {
   for (let i = 0; i < 20000 && !got; i++) { g.update(); if (g.phase === 'run' && st.lives > 0 && i === 5) st.lives = 0; }
   eq([got?.startLevel, got?.level], [3, 3]);
 });
+
+test('flow: a run started at level 5 scores from 0, and its distance stays absolute', () => {
+  let got = null;
+  const g = createGame(null, createInput(), { onGameOver: (run) => { got = run; } });
+  g.start('Bot', 5, 5);
+  const st = g.debug.state;
+  st.lives = 99; st.nextFightAt = Infinity;
+  for (let i = 0; i < 30; i++) { st.invuln = 999; g.update(); }
+  assert(st.points < 50 && st.coins < 5, 'no points yet');
+  assert(g.debug.score() < 50, `score ${g.debug.score()} starts near 0`);
+  st.lives = 0; st.phase = 'dying'; st.t = 1e9; st.cause = 'fall'; g.update();
+  assert(got && got.score < 50, `game-over score ${got?.score} is from 0`);
+  assert(got.distanceM >= (5 - 1) * LEVEL_M, 'distanceM stays absolute');
+  const g1 = createGame(null, createInput(), { onGameOver() {} });
+  g1.start('Bot', 5, 1); g1.skipIntro();
+  for (let i = 0; i < 30; i++) { g1.debug.state.invuln = 999; g1.update(); }
+  eq(g1.debug.score(), Math.floor(g1.debug.state.scrollX / 50) + g1.debug.state.points);
+});

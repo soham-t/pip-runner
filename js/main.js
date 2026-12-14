@@ -269,6 +269,12 @@ $('level-pick').addEventListener('keydown', (e) => {
   }
   e.preventDefault();
 });
+$('level-pick').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  e.stopPropagation(); // starts the run, as in the name field
+  startFromNameScreen();
+});
 $('player-name').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
