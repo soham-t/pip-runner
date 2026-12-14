@@ -119,3 +119,13 @@ test('flow: a run started at level 5 scores from 0, and its distance stays absol
   for (let i = 0; i < 30; i++) { g1.debug.state.invuln = 999; g1.update(); }
   eq(g1.debug.score(), Math.floor(g1.debug.state.scrollX / 50) + g1.debug.state.points);
 });
+
+test('flow: the drawn wind eases toward the weather wind a little each frame, and a run opens on its own look', () => {
+  const r = headless();
+  r.game.debug.jumpTo(2, 0);
+  r.st.lookWind = 0;
+  let prev = 0, maxStep = 0;
+  for (let i = 0; i < 30; i++) { step(r); maxStep = Math.max(maxStep, Math.abs(r.st.lookWind - prev)); prev = r.st.lookWind; }
+  assert(maxStep <= 0.0201, `wind eased by ${maxStep} in a frame`);
+  eq([r.st.look, r.st.lookFrom], [2, null]);
+});

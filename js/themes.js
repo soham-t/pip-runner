@@ -252,16 +252,17 @@ export function drawBackdrop(ctx, i, scrollX, t) {
 // --- Per-level looks (2026-12-14 levels-and-weather spec §4): sky overlay, sun/moon/stars, tint, particles.
 // Everything is a pure function of (look, scrollX, t, wind): no per-frame state, so it is testable.
 // sky: [top, bottom] rgba overlay over the world's own sky; tint: [r, g, b, a] over the whole backdrop;
-// sun: [x, y, r, colour]; moon: [x, y, r]; particles: a kind drawn by PARTICLE; density: how many (<= 80).
+// sun: [x, y, r, colour]; moon: [x, y, r]; particles: a kind drawn by PARTICLE; density: how many (<= 120);
+// rainbow: one arc; lamps / neon / torches: scrolling street lamps, neon puddle glints, wall torches.
 export const LOOKS = {
   'spring-morning': { sky: ['rgba(255,196,150,0.55)', 'rgba(255,238,214,0.40)'], tint: [255, 214, 170, 0.10], sun: [190, 300, 46, 'rgba(255,236,170,0.95)'], particles: 'butterflies', density: 8 },
   'breezy-afternoon': { sky: ['rgba(40,130,235,0.62)', 'rgba(170,220,255,0.40)'], tint: null, sun: [760, 70, 40, 'rgba(255,250,200,0.95)'], particles: 'petals', density: 26 },
-  'golden-evening': { sky: ['rgba(255,170,40,0.55)', 'rgba(255,225,130,0.45)'], tint: [255, 190, 80, 0.12], sun: [640, 330, 64, 'rgba(255,240,170,0.9)'], particles: 'sunbeams', density: 5 },
+  'golden-evening': { sky: ['rgba(255,170,40,0.55)', 'rgba(255,225,130,0.45)'], tint: [255, 190, 80, 0.20], sun: [640, 330, 64, 'rgba(255,240,170,0.9)'], particles: null, density: 0 },
   'gusty-dusk': { sky: ['rgba(60,30,110,0.78)', 'rgba(190,80,120,0.55)'], tint: [90, 40, 120, 0.22], stars: 24, particles: 'leaves', density: 22 },
-  'starry-night': { sky: ['rgba(4,8,40,0.78)', 'rgba(20,30,90,0.55)'], tint: [10, 20, 80, 0.15], stars: 70, moon: [780, 90, 30], particles: 'fireflies', density: 22 },
-  'night-rain': { sky: ['rgba(30,40,55,0.88)', 'rgba(60,75,95,0.78)'], tint: [40, 60, 80, 0.30], particles: 'rain', density: 70 },
-  'morning-mist': { sky: ['rgba(235,240,245,0.62)', 'rgba(250,250,250,0.55)'], tint: [255, 255, 255, 0.28], sun: [820, 120, 36, 'rgba(255,255,230,0.55)'], particles: 'dust', density: 18 },
-  'heavy-fog': { sky: ['rgba(120,128,138,0.85)', 'rgba(150,156,164,0.80)'], tint: [150, 156, 164, 0.42], particles: null, density: 0 },
+  'starry-night': { sky: ['rgba(4,8,40,0.78)', 'rgba(20,30,90,0.55)'], tint: [10, 20, 80, 0.15], stars: 30, lamps: true, particles: null, density: 0 },
+  'night-rain': { sky: ['rgba(30,40,55,0.88)', 'rgba(60,75,95,0.78)'], tint: [40, 60, 80, 0.30], neon: true, particles: 'rain', density: 70 },
+  'morning-mist': { sky: ['rgba(235,240,245,0.62)', 'rgba(250,250,250,0.55)'], tint: [255, 255, 255, 0.28], sun: [820, 120, 36, 'rgba(255,255,230,0.55)'], particles: 'sunbeams', density: 5 },
+  'heavy-fog': { sky: ['rgba(120,128,138,0.85)', 'rgba(150,156,164,0.80)'], tint: [150, 156, 164, 0.42], particles: 'fireflies', density: 22 },
   'blazing-noon': { sky: ['rgba(255,225,120,0.50)', 'rgba(255,250,215,0.55)'], tint: [255, 200, 70, 0.14], sun: [480, 56, 64, 'rgba(255,255,225,0.98)'], particles: 'heat', density: 6 },
   'sandstorm': { sky: ['rgba(190,120,50,0.82)', 'rgba(220,160,80,0.78)'], tint: [200, 130, 60, 0.34], particles: 'dust', density: 90 },
   'snowfall': { sky: ['rgba(205,222,240,0.70)', 'rgba(240,246,252,0.55)'], tint: [220,235,255, 0.14], particles: 'snow', density: 60 },
@@ -272,7 +273,7 @@ export const LOOKS = {
   'stormy-sea': { sky: ['rgba(25,50,64,0.88)', 'rgba(70,98,110,0.80)'], tint: [30, 60, 76, 0.36], particles: 'spray', density: 70 },
   'ash-fall': { sky: ['rgba(80,70,68,0.80)', 'rgba(130,118,112,0.70)'], tint: [96, 84, 80, 0.30], particles: 'ash', density: 60 },
   'ember-storm': { sky: ['rgba(100,18,6,0.88)', 'rgba(230,90,20,0.70)'], tint: [200, 50, 10, 0.30], particles: 'embers', density: 80 },
-  'dark-clouds': { sky: ['rgba(48,40,70,0.84)', 'rgba(90,82,112,0.72)'], tint: [60, 52, 84, 0.34], particles: 'leaves', density: 14 },
+  'dark-clouds': { sky: ['rgba(48,40,70,0.84)', 'rgba(90,82,112,0.72)'], tint: [60, 52, 84, 0.34], torches: true, particles: null, density: 0 },
   'final-storm': { sky: ['rgba(10,4,20,0.92)', 'rgba(90,20,40,0.82)'], tint: [50, 10, 40, 0.42], particles: 'rain', density: 120 },
 };
 
@@ -287,6 +288,52 @@ function skyOverlay(ctx, [top, bottom]) {
   const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
   g.addColorStop(0, top); g.addColorStop(1, bottom);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, GROUND_Y);
+}
+
+const SCENERY_STRIDE = 360;
+// Scenery that scrolls with the world (parallax 0.6): fn(x, k) for each tile on screen.
+function scenery(sx, fn) {
+  const off = sx * 0.6;
+  for (let k = Math.floor(off / SCENERY_STRIDE) - 1; k * SCENERY_STRIDE - off < W + SCENERY_STRIDE; k++) fn(k * SCENERY_STRIDE - off + 60 + rnd(k) * 120, k);
+}
+
+function lamps(ctx, sx) {
+  scenery(sx, (x) => {
+    ctx.fillStyle = 'rgba(255,214,120,0.10)'; ctx.beginPath(); ctx.arc(x, GROUND_Y - 120, 70, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(255,214,120,0.16)'; ctx.beginPath(); ctx.arc(x, GROUND_Y - 120, 36, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#20263f'; ctx.fillRect(x - 2, GROUND_Y - 120, 4, 120); ctx.fillRect(x - 8, GROUND_Y - 128, 16, 6);
+    ctx.fillStyle = '#ffe9a8'; ctx.fillRect(x - 6, GROUND_Y - 122, 12, 6);
+  });
+}
+
+function torches(ctx, sx, t) {
+  scenery(sx, (x, k) => {
+    const y = GROUND_Y - 150, fl = Math.sin(t * 0.25 + k * 3) * 0.5 + Math.sin(t * 0.11 + k) * 0.5;
+    ctx.fillStyle = 'rgba(255,150,50,0.12)'; ctx.beginPath(); ctx.arc(x, y - 10, 80 + fl * 6, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = 'rgba(255,150,50,0.18)'; ctx.beginPath(); ctx.arc(x, y - 10, 40 + fl * 4, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#3a2e2a'; ctx.fillRect(x - 3, y, 6, 30); ctx.fillRect(x - 7, y - 2, 14, 5);
+    ctx.fillStyle = '#ff8a2a'; ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 13 + fl * 3, 0, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#ffe07a'; ctx.beginPath(); ctx.ellipse(x, y - 8, 3.5, 7 + fl * 2, 0, 0, 6.2832); ctx.fill();
+  });
+}
+
+// Neon glints lying on wet ground: flat glowing ellipses plus a short shimmering streak above each.
+function neon(ctx, sx, t) {
+  const off = sx;
+  for (let k = Math.floor(off / 240) - 1; k * 240 - off < W + 240; k++) {
+    const x = k * 240 - off + rnd(k + 7) * 120, pink = rnd(k + 3) > 0.5;
+    ctx.fillStyle = pink ? 'rgba(255,70,190,0.55)' : 'rgba(60,230,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(x, GROUND_Y - 3, 34 + rnd(k) * 20, 3.5, 0, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = pink ? 'rgba(255,70,190,0.25)' : 'rgba(60,230,255,0.25)';
+    const w = 3 + Math.sin(t * 0.1 + k * 2) * 1.5;
+    ctx.fillRect(x - w, GROUND_Y - 22, w * 2, 18);
+  }
+}
+
+// Lightning wash over the sky: f is flash frames left (1..8). Kept well under full white.
+export function drawFlash(ctx, f) {
+  ctx.fillStyle = `rgba(235,240,255,${(0.14 + 0.2 * Math.min(1, f / 8)).toFixed(2)})`;
+  ctx.fillRect(0, 0, W, GROUND_Y);
 }
 
 function rainbowArc(ctx) {
@@ -305,7 +352,7 @@ const PARTICLE = {
       const a = HASH[i * 4], b = HASH[i * 4 + 1], c = HASH[i * 4 + 2];
       const sp = 13 + c * 6;
       const y = mod(b * GROUND_Y + t * sp, GROUND_Y);
-      const x = mod(a * (W + 80) - t * (slant * sp / 14) - sx * 0.3, W + 80) - 40;
+      const x = mod(a * (W + 80) - t * 2 - sx * 0.3, W + 80) - 40 - wind * y * 0.25;
       ctx.moveTo(x, y); ctx.lineTo(x - slant, y + 15);
     }
     ctx.stroke();
@@ -467,6 +514,9 @@ export function drawLook(ctx, look, scrollX, t, wind = 0) {
   }
   if (look.tint) { const [r, g, b, a] = look.tint; ctx.fillStyle = rgba(r, g, b, a); ctx.fillRect(0, 0, W, H); }
   if (look.rainbow) rainbowArc(ctx);
+  if (look.lamps) lamps(ctx, scrollX);
+  if (look.torches) torches(ctx, scrollX, t);
+  if (look.neon) neon(ctx, scrollX, t);
   if (look.particles) (KIND[look.particles] || PARTICLE[look.particles])(ctx, Math.min(look.density, SLOTS), scrollX, t, wind);
 }
 

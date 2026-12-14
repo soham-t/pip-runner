@@ -1,5 +1,5 @@
-import { test, assert } from './harness.js';
-import { THEMES, LOOKS, drawBackdrop, drawLevelBackdrop, drawScene, drawTerrain } from '../js/themes.js';
+import { test, assert, eq } from './harness.js';
+import { THEMES, LOOKS, drawBackdrop, drawLevelBackdrop, drawScene, drawTerrain, drawFlash } from '../js/themes.js';
 import { WEATHER } from '../js/weather.js';
 import { GROUND_Y } from '../js/constants.js';
 
@@ -109,4 +109,54 @@ test('themes: wind leans the weather particles', () => {
   let same = true;
   for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 1] !== db[i + 1]) { same = false; break; }
   assert(!same, 'rain should slant differently with wind');
+});
+
+test('themes: looks match the spec table (sunbeams L7, fireflies L8, lamps L5, neon L6, torches L19, rainbow L13)', () => {
+  const p = (n) => LOOKS[WEATHER[n - 1].look];
+  assert(p(7).particles === 'sunbeams' && p(8).particles === 'fireflies', 'L7 sunbeams, L8 fireflies');
+  assert(p(5).lamps && p(6).neon && p(19).torches && p(13).rainbow, 'lamps, neon, torches, rainbow');
+  assert(!p(5).moon, 'the night backdrop already has the moon');
+});
+
+test('themes: lamps, neon and torches scroll with the world', () => {
+  for (const n of [5, 6, 19]) {
+    const a = canvas(); drawLevelBackdrop(a, n, 0, 0);
+    const b = canvas(); drawLevelBackdrop(b, n, 90, 0);
+    const da = a.getImageData(0, 0, 960, 460).data, db = b.getImageData(0, 0, 960, 460).data;
+    let d = 0;
+    for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 2] !== db[i + 2]) d++;
+    assert(d > 2000, `level ${n} did not change with scrollX`);
+  }
+});
+
+test('themes: a wind change of one easing step moves every particle by only a few px', () => {
+  // A recording context: the drawing calls' coordinates, in order, for a given wind.
+  const record = (n, wind) => {
+    const out = [];
+    const grad = { addColorStop() {} };
+    const ctx = new Proxy({}, {
+      get: (_, k) => (k === 'createLinearGradient' ? () => grad : (...a) => { for (const v of a) if (typeof v === 'number') out.push(v); }),
+      set: () => true,
+    });
+    drawLevelBackdrop(ctx, n, 300, 40, wind);
+    return out;
+  };
+  for (const n of [2, 4, 6, 10, 11, 12, 16, 17, 18, 20]) {
+    const a = record(n, 0), b = record(n, 0.02), big = record(n, 1);
+    eq(a.length, b.length);
+    let moved = 0, bigMoved = 0;
+    for (let i = 0; i < a.length; i++) { moved = Math.max(moved, Math.abs(a[i] - b[i])); bigMoved = Math.max(bigMoved, Math.abs(a[i] - big[i])); }
+    assert(moved <= 4, `level ${n}: one easing step moved something ${moved.toFixed(1)} px`);
+    assert(bigMoved >= 15, `level ${n}: wind should lean the particles (moved ${bigMoved.toFixed(1)})`);
+  }
+});
+
+test('themes: lightning wash brightens the sky but stays below full white', () => {
+  const c = canvas(); drawLevelBackdrop(c, 14, 0, 0);
+  const before = c.getImageData(480, 40, 1, 1).data.slice();
+  drawFlash(c, 8);
+  const after = c.getImageData(480, 40, 1, 1).data;
+  assert(after[0] > before[0] + 20, 'sky should brighten');
+  const w = canvas(); w.fillStyle = '#000'; w.fillRect(0, 0, 960, 540); drawFlash(w, 8);
+  assert(w.getImageData(480, 40, 1, 1).data[0] < 140, 'flash alpha stays moderate');
 });

@@ -12,7 +12,7 @@ import * as art from './art.js';
 import { stepFlyer, DUCK } from './flyers.js';
 import { sfx } from './audio.js';
 import { levelAt, levelStartX, levelSpec, LEVEL_M, LEVEL_COUNT, FIGHT_AT_M, fightAtM, bossCfg } from './levels.js';
-import { drawScene, drawTerrain, drawLevelBackdrop } from './themes.js';
+import { drawScene, drawTerrain, drawLevelBackdrop, drawFlash } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
 } from './powerups.js';
@@ -25,6 +25,7 @@ const BANNER_FRAMES = 150;
 const END_FRAMES = 70;
 const SPEED_EASE = 180;
 const THEME_FADE = 120;
+const LOOK_WIND_STEP = 0.02; // px/frame per frame
 const POP_FRAMES = 150;
 const BREATHER = 180;
 const CRASH = 120;
@@ -55,6 +56,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
         s.look = n; s.lookFrom = null; s.lookT = 0;
         s.fight = 'none'; s.apple = null; s.bullets = []; s.boss = null;
         s.weather = createWeather(s.weatherRng, n); s.slide = 0; s.walkV = 0;
+        s.lookWind = windNow(s.weather) || 0;
         s.nextFightAt = nextFight(intoM < FIGHT_AT_M[0] ? n : n + 1);
         const w = s.world;
         for (const k of ['gaps', 'steps', 'obstacles', 'coins', 'platforms', 'items', 'doors']) w[k] = [];
@@ -88,7 +90,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       phase: n === 1 ? 'intro' : 'run', t: 0, clock: 0, skip: false, player, rng,
       world: createWorld(rng, { leveled: true, startLevel: n }),
       scrollX: levelStartX(n), speed: spec.speed,
-      level: n, startLevel: n, theme: spec.world, themeFrom: null, themeT: 0, look: n, lookFrom: null, lookT: 0,
+      level: n, startLevel: n, theme: spec.world, themeFrom: null, themeT: 0, look: n, lookFrom: null, lookT: 0, lookWind: 0,
       speedFrom: spec.speed, speedTo: spec.speed, speedT: SPEED_EASE,
       levelPop: n === 1 ? null : { n, name: spec.worldName, t: 0 },
       pip: createBody(C.PIP_X, C.GROUND_Y - C.PIP_H, C.PIP_W, C.PIP_H),
@@ -104,6 +106,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     };
     st.nextFightAt = fightAtM(rng, n);
     st.weather = createWeather(st.weatherRng, n);
+    st.lookWind = windNow(st.weather) || 0;
     if (n > 1) { st.levelPop.label = weatherLabel(n); weatherTips(st); }
     return st;
   }
@@ -335,6 +338,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
   function tickLevelFx() {
     if (s.levelPop && ++s.levelPop.t >= POP_FRAMES) s.levelPop = null;
     if (s.themeFrom !== null && ++s.themeT >= THEME_FADE) s.themeFrom = null;
+    const lw = windNow(s.weather) || 0; // the drawn wind eases, so particles never jump at a gust or a fight
+    s.lookWind += Math.max(-LOOK_WIND_STEP, Math.min(LOOK_WIND_STEP, lw - s.lookWind));
     if (s.lookFrom !== null && ++s.lookT >= THEME_FADE) s.lookFrom = null;
   }
 
@@ -1025,7 +1030,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     const arena = s.fight !== 'none';
     const fade = s.themeFrom === null ? 1 : Math.min(1, s.themeT / THEME_FADE);
     const lookFade = s.lookFrom === null ? 1 : Math.min(1, s.lookT / THEME_FADE);
-    drawScene(ctx, s.lookFrom, s.look, lookFade, sx, s.clock, windNow(s.weather) || 0);
+    drawScene(ctx, s.lookFrom, s.look, lookFade, sx, s.clock, s.lookWind);
+    if (s.weather.active && s.weather.row.lightning && s.weather.flash > 0) drawFlash(ctx, s.weather.flash);
     if (fade < 1) {
       drawTerrain(ctx, s.world, sx, s.themeFrom, s.clock, arena);
       ctx.save(); ctx.globalAlpha = fade; drawTerrain(ctx, s.world, sx, s.theme, s.clock, arena); ctx.restore();
