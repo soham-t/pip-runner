@@ -63,12 +63,12 @@ body.touch #touch { display: block; }
   font-size: clamp(14px, 2.6vw, 20px); background: rgba(255, 255, 255, 0.85);
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-#t-jump { right: calc(5% + clamp(64px, 14vw, 110px)); background: rgba(255, 255, 255, 0.45); }
-/* Walk buttons: short pills in the ground strip, below Pip's feet */
-.tbtn.walk { bottom: 1.5%; width: clamp(56px, 11vw, 92px); height: clamp(38px, 11vh, 60px); aspect-ratio: auto; border-radius: 14px; font-size: clamp(16px, 3vw, 24px); }
+/* Left thumb moves: walk pills and crouch in the ground strip, Jump above them. Right thumb acts. */
+.tbtn.walk { bottom: 1.5%; width: clamp(56px, 11vw, 92px); height: clamp(44px, 11vh, 60px); aspect-ratio: auto; border-radius: 14px; font-size: clamp(16px, 3vw, 24px); }
+#t-jump { left: 2%; bottom: calc(3% + clamp(44px, 11vh, 60px)); background: rgba(255, 255, 255, 0.45); }
 #t-left { left: 2%; }
 #t-right { left: calc(3.5% + clamp(56px, 11vw, 92px)); }
-/* Crouch: a pill in the ground strip, just right of the walk pad, clear of Jump */
+/* Crouch: a pill in the ground strip, just right of the walk pad */
 #t-crouch { left: calc(5% + 2 * clamp(56px, 11vw, 92px)); }
 #t-action { right: 3%; background: rgba(242, 140, 40, 0.6); color: #ffffff; }
 #t-action.fire { background: rgba(229, 57, 80, 0.6); }
