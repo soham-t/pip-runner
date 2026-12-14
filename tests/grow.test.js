@@ -86,7 +86,7 @@ test('grow: bonking the glowing brick cracks it and frees one seed, and bonks co
   const q = brickOver(st, -BRICK_W - 6 + st.speed * 12); // under the glowing brick as his head reaches y 310, ~11 frames up
   r.input.press('jump'); // held: a tapped hop peaks short of the row
   for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
-  eq(q.glow !== null && st.world.platforms.includes(q), false, 'the row shattered');
+  assert(!st.world.platforms.includes(q), 'the whole row was replaced by its pieces');
   eq(st.seeds.length, 1);
   eq(st.lives, 3, 'bonks cost nothing');
 });
@@ -117,15 +117,40 @@ test('grow: a bonk on a row with no glowing brick does nothing more', () => {
   eq([st.seeds.length, st.world.platforms.filter((p) => p.brick).length], [0, 1]);
 });
 
-test('grow: Pip can jump up through the hole and lands on a remaining brick', () => {
+const rowBrick = (x, w) => ({ x, y: BRICK_Y, w, h: BRICK_H, solid: true, brick: true, glow: null });
+
+test("grow: the shattered row's hole is open", () => {
+  // Small Pip, jump held, his head centred under the hole as it arrives (the row scrolls ~12 frames first).
+  // A solid row stops his head at its bottom (y 310); the hole lets it rise above that. Lives are not asserted:
+  // a brick face at the hole's edge is a hit under the existing rule.
+  const headTop = (shattered) => {
+    const { r, st } = setUp();
+    const x = st.scrollX + st.pip.x + 2; // dx 2: the hole is centred over his head when it reaches y 310
+    st.world.platforms.push(...(shattered ? [rowBrick(x, BRICK_W), rowBrick(x + 2 * BRICK_W, BRICK_W)] : [rowBrick(x, 3 * BRICK_W)]));
+    r.input.press('jump');
+    let min = Infinity;
+    for (let i = 0; i < 90; i++) { r.game.update(); min = Math.min(min, st.pip.y); }
+    return min;
+  };
+  const solid = headTop(false), hole = headTop(true);
+  assert(solid >= BRICK_Y + BRICK_H, `an unshattered row stops his head at its bottom (top ${solid})`);
+  assert(hole < BRICK_Y + BRICK_H, `his head rises above y 310 through the hole (top ${hole})`);
+});
+
+test('grow: Pip dropped onto a remaining brick stands on it', () => {
   const { r, st } = setUp();
-  const q = brickOver(st, -BRICK_W - 6 + st.speed * 12);
-  r.input.press('jump');
-  for (let i = 0; i < 60 && st.seeds.length === 0; i++) r.game.update();
-  r.input.release('jump');
-  live(r, 90);
-  const hole = { x: q.x + BRICK_W, w: BRICK_W };
-  assert(!st.world.platforms.some((p) => p.solid && p.x < hole.x + hole.w && p.x + p.w > hole.x), 'nothing solid over the hole');
+  const piece = rowBrick(st.scrollX + st.pip.x - 6, BRICK_W);
+  st.world.platforms.push(piece);
+  st.pip.y = BRICK_Y - st.pip.h - 10; st.pip.vy = 0; st.pip.onGround = false;
+  let n = 0;
+  for (; n < 20 && !st.pip.onGround; n++) r.game.update();
+  assert(st.pip.onGround, 'landed');
+  eq(st.pip.y, BRICK_Y - st.pip.h, 'feet on the brick top');
+  for (let i = 0; i < 6 && piece.x + piece.w - st.scrollX > st.pip.x + 4; i++) {
+    r.game.update();
+    eq([st.pip.onGround, st.pip.y], [true, BRICK_Y - st.pip.h], `still standing, frame ${i}`);
+  }
+  eq(st.lives, 3, 'no life lost');
 });
 
 test('grow: Big Pip bonking the edge brick loses nothing and does not bonk-loop', () => {

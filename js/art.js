@@ -1,4 +1,5 @@
 import { W, H, GROUND_Y, COIN_R, PIP_W, PIP_H } from './constants.js';
+import { BRICK_W } from './world.js';
 import { POWERUP_FRAMES } from './powerups.js';
 import { MAX_TIER } from './fight.js';
 
@@ -426,7 +427,7 @@ export function drawPlatform(ctx, b) {
 
 // The power brick row: plain stone-red bricks; the glowing one pulses gold with a sprout mark.
 export function drawBrickRow(ctx, b, glowX, t) {
-  const n = Math.max(1, Math.round(b.w / 48)); // BRICK_W
+  const n = Math.max(1, Math.round(b.w / BRICK_W));
   const bw = b.w / n;
   for (let i = 0; i < n; i++) {
     const x = b.x + i * bw;
