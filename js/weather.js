@@ -45,19 +45,24 @@ export function weatherLabel(n) {
 
 const roll = (rng, [lo, hi]) => +(lo + (hi - lo) * rng()).toFixed(2);
 
-export function createWeather(rng, n) {
+// prev: the weather being replaced mid-run. Wind changes only on the ground, so the old wind carries
+// on (even when the new level has none) until Pip next lands; stepWeather then takes the new one.
+export function createWeather(rng, n, prev = null) {
   const r = WEATHER[n - 1];
-  return {
+  const w = {
     n, rng, row: r, active: true,
     wind: r.wind ? roll(rng, r.wind) : 0, nextWind: null, gustT: r.wind ? randInt(rng, ...GUST_FRAMES) : Infinity,
     flash: 0, flashT: r.lightning ? randInt(rng, ...LIGHTNING_EVERY) : Infinity,
   };
+  if (prev && prev.wind !== w.wind) { w.nextWind = w.wind; w.wind = prev.wind; }
+  return w;
 }
 
 export function stepWeather(w, onGround) {
-  if (w.row.wind) {
-    if (w.nextWind === null && --w.gustT <= 0) w.nextWind = roll(w.rng, w.row.wind);
-    if (w.nextWind !== null && onGround) { w.wind = w.nextWind; w.nextWind = null; w.gustT = randInt(w.rng, ...GUST_FRAMES); }
+  if (w.row.wind && w.nextWind === null && --w.gustT <= 0) w.nextWind = roll(w.rng, w.row.wind);
+  if (w.nextWind !== null && onGround) {
+    w.wind = w.nextWind; w.nextWind = null;
+    w.gustT = w.row.wind ? randInt(w.rng, ...GUST_FRAMES) : Infinity;
   }
   if (w.flash > 0) w.flash--;
   if (w.row.lightning && --w.flashT <= 0) { w.flash = LIGHTNING_FRAMES; w.flashT = randInt(w.rng, ...LIGHTNING_EVERY); }

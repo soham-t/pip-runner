@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { headless, clearCourse, step, fightAt } from './headless.js';
-import { WEATHER, ICE_SLIDE, ICE_DECAY, viewEdgeX, weatherLabel } from '../js/weather.js';
-import { PIP_MIN_X, W } from '../js/constants.js';
+import { WEATHER, ICE_SLIDE, ICE_DECAY, viewEdgeX, weatherLabel, windNow } from '../js/weather.js';
+import { PIP_MIN_X, W, PX_PER_M } from '../js/constants.js';
 import { LEVEL_M } from '../js/levels.js';
 
 function at(n, seed = 1) {
@@ -30,7 +30,7 @@ test('weather-play: the weather has its own rng, and a run starting at level N h
   eq(g.game.debug.state.levelPop.label, weatherLabel(12));
   const st = g.game.debug.state;
   eq([st.tips.wind, st.tips.fog, st.tips.ice], [true, true, true]);
-  assert(/Wind/.test(st.tip.text) && /Fog/.test(st.tip.text) && /Ice/.test(st.tip.text), `tip: ${st.tip.text}`);
+  eq([st.tip.text, st.tipQueue.length], ['Wind pushes your jumps: watch the arrow', 2]);
   eq(headless(1).st.tip, null, 'level 1 shows no weather tip');
 });
 
@@ -158,4 +158,81 @@ test('weather-play: the view edge sits vis past Pip\'s front, Infinity when clea
   eq(viewEdgeX(t.scrollX, t.pip, t.weather, { flash: false }), t.scrollX + t.pip.x + t.pip.w + 560, 'the robots ignore it');
   t.weather.active = false;
   eq(viewEdgeX(t.scrollX, t.pip, t.weather), Infinity, 'inactive: no edge');
+});
+
+// Levels up while airborne: Pip is mid-jump, one frame before the boundary of level `from`.
+function levelUpMidJump(from, wind) {
+  const r = at(from);
+  const st = r.st;
+  st.weather.wind = wind; st.weather.nextWind = null; st.weather.gustT = 1e9;
+  jump(r); step(r, 2);
+  st.scrollX = from * LEVEL_M * PX_PER_M - st.speed * 2;
+  return r;
+}
+
+test('weather-play: a level-up in the air keeps the old wind until Pip lands (wind to none)', () => {
+  const r = levelUpMidJump(16, 0.7);
+  const st = r.st;
+  let x = st.pip.x; let n = 0;
+  while (st.level === 16) { step(r, 1); x = st.pip.x; n++; }
+  assert(!st.pip.onGround, 'airborne at the level boundary');
+  eq(st.level, 17);
+  eq(st.weather.row, WEATHER[16]);
+  eq(windNow(st.weather), 0.7, 'wind unchanged by the level-up');
+  step(r, 1);
+  assert(Math.abs(st.pip.x - (x + 0.7)) < 1e-9 || st.pip.onGround, `drift continues: ${st.pip.x - x}`);
+  for (let i = 0; i < 200 && !st.pip.onGround; i++) { eq(windNow(st.weather), 0.7); step(r, 1); }
+  assert(st.pip.onGround, 'landed');
+  step(r, 2);
+  eq(windNow(st.weather), 0, 'level 17 has no wind once Pip is down');
+});
+
+test('weather-play: a level-up in the air keeps the old wind until Pip lands (none to wind)', () => {
+  const r = levelUpMidJump(17, 0);
+  const st = r.st;
+  while (st.level === 17) step(r, 1);
+  assert(!st.pip.onGround, 'airborne at the level boundary');
+  eq(st.level, 18);
+  const pending = st.weather.nextWind;
+  assert(pending !== null && pending !== 0, `the new level's wind waits (${pending})`);
+  const x0 = st.pip.x;
+  for (let i = 0; i < 200 && !st.pip.onGround; i++) { eq(windNow(st.weather), 0); step(r, 1); }
+  assert(st.pip.onGround, 'landed');
+  eq(st.pip.x, x0, 'no drift while the old (zero) wind held');
+  step(r, 2);
+  eq(windNow(st.weather), pending, 'the new wind applies after landing');
+});
+
+test('weather-play: a level-up on the ground takes the new wind at once', () => {
+  const r = at(16);
+  r.st.weather.wind = 0.7; r.st.weather.nextWind = null;
+  r.st.scrollX = 16 * LEVEL_M * PX_PER_M - r.st.speed * 2;
+  step(r, 6);
+  eq(r.st.level, 17);
+  eq(windNow(r.st.weather), 0);
+});
+
+test('weather-play: several tips at a level show one after another, each for its full time, each short enough for the canvas', () => {
+  const g = headless(1);
+  g.game.start('Bot', 1, 12); g.game.update();
+  const st = g.game.debug.state;
+  clearCourse(st); st.nextFightAt = Infinity; st.lives = 99;
+  const seen = [];
+  for (let i = 0; i < 1100; i++) {
+    step(g, 1);
+    if (st.tip && !st.levelPop && seen[seen.length - 1]?.text !== st.tip.text) seen.push({ text: st.tip.text, at: i });
+    if (st.tip) assert(st.tip.text.length <= 45, `tip too long for the canvas: ${st.tip.text}`);
+  }
+  eq(seen.map((t) => t.text), ['Wind pushes your jumps: watch the arrow', 'Fog: hazards appear late', 'Ice: you slide when you land']);
+  eq(st.tip, null, 'all three have run their course');
+  assert(seen[1].at - seen[0].at >= 240, `the first tip lasted ${seen[1].at - seen[0].at} frames`);
+});
+
+test('weather-play: after a level-up the tip is on screen for its full 240 frames once the pop is gone', () => {
+  const r = at(1);
+  const st = r.st;
+  r.game.debug.jumpTo(1, LEVEL_M - 2); clearCourse(st); st.nextFightAt = Infinity;
+  let shown = 0;
+  for (let i = 0; i < 600; i++) { step(r, 1); if (st.tip && !st.levelPop) shown++; }
+  assert(shown >= 235 && shown <= 245, `tip visible for ${shown} frames`);
 });

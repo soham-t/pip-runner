@@ -99,7 +99,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       prevFeet: C.GROUND_Y, squashes: [],
       crouching: false, slide: 0, walkV: 0,
       weatherRng: mulberry32((seed ^ 0x9e3779b9) >>> 0),
-      energy: createEnergy(), tips: { shield: false, crouch: false, wind: false, fog: false, ice: false }, tip: null, big: false, growT: 0, seeds: [], caps: [],
+      energy: createEnergy(), tips: { shield: false, crouch: false, wind: false, fog: false, ice: false }, tip: null, tipQueue: [], big: false, growT: 0, seeds: [], caps: [],
     };
     st.nextFightAt = fightAtM(rng, n);
     st.weather = createWeather(st.weatherRng, n);
@@ -107,7 +107,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     return st;
   }
 
-  // The first time wind, fog or ice turns up in a run, say what it does (one tip; a level with several joins them).
+  // The first time wind, fog or ice turns up in a run, say what it does (one at a time; a level with several queues them).
   function weatherTips(st) {
     const row = st.weather.row;
     const texts = [];
@@ -120,7 +120,11 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       st.tips[key] = true;
       texts.push(text);
     }
-    if (texts.length) st.tip = { text: texts.join('  ·  '), until: st.clock + TIP_FRAMES };
+    // One after another, so each fits the canvas. The first waits out the level pop, which hides tips.
+    for (const text of texts) {
+      if (st.tip) st.tipQueue.push(text);
+      else st.tip = { text, until: st.clock + POP_FRAMES + TIP_FRAMES };
+    }
   }
   const clampX = (x) => Math.min(C.W / 2 - s.pip.w, Math.max(C.PIP_MIN_X, x));
   // Effects run only in the run proper: never in a fight (from its warning on), a sky stage or the intro.
@@ -232,7 +236,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     updateFight();
     syncWeather(); // a fight that began this frame switches the weather off now, not next frame
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
-    if (s.tip && s.clock > s.tip.until) s.tip = null;
+    if (s.tip && s.clock > s.tip.until) s.tip = s.tipQueue.length ? { text: s.tipQueue.shift(), until: s.clock + TIP_FRAMES } : null;
   }
 
   function tickEnding() {
@@ -318,7 +322,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     s.speedTo = spec.speed;
     s.speedT = 0;
     if (spec.world !== s.theme) { s.themeFrom = s.theme; s.theme = spec.world; s.themeT = 0; }
-    s.weather = createWeather(s.weatherRng, n);
+    s.weather = createWeather(s.weatherRng, n, s.weather); // the old wind holds until Pip lands
     s.levelPop = { n, name: spec.worldName, t: 0, label: weatherLabel(n) };
     weatherTips(s);
     confetti();

@@ -437,3 +437,12 @@ test('game: the level banner draws the weather on a second line', () => {
   st.levelPop = { n: 12, name: 'Frozen peaks', t: 30, label: 'Icy ground · Windy · Fog: hazards appear late' };
   assert(below() !== without, 'the weather line paints below the world name');
 });
+
+test('game: every weather tip fits the canvas width', () => {
+  const { game } = setup();
+  game.start('T', 1, 12); game.update();
+  const st = game.debug.state;
+  const ctx = game.debug.ctx;
+  ctx.font = 'bold 22px "Trebuchet MS", system-ui, sans-serif';
+  for (const text of [st.tip.text, ...st.tipQueue]) assert(ctx.measureText(text).width + 32 <= W, `"${text}" is ${ctx.measureText(text).width + 32} px wide`);
+});
