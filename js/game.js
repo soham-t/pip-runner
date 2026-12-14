@@ -16,6 +16,7 @@ import { drawScene, drawTerrain, drawBackdrop } from './themes.js';
 import {
   MAGNET_R, createPowers, grantPowerup, tickPowers, createCombo, comboMult, comboAdd, comboTick, comboReset,
 } from './powerups.js';
+import { createWeather, stepWeather, windNow, visNow, iceOn, weatherLabel, viewEdgeX, ICE_SLIDE, ICE_DECAY, ICE_WALK_ACCEL } from './weather.js';
 import { introBeat, introEvents, INTRO_FRAMES, CASE_X } from './intro.js';
 
 export { INTRO_FRAMES };
@@ -52,6 +53,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
         s.speedT = SPEED_EASE;
         s.theme = spec.world; s.themeFrom = null;
         s.fight = 'none'; s.apple = null; s.bullets = []; s.boss = null;
+        s.weather = createWeather(s.weatherRng, n); s.slide = 0; s.walkV = 0;
         s.nextFightAt = nextFight(intoM < FIGHT_AT_M[0] ? n : n + 1);
         const w = s.world;
         for (const k of ['gaps', 'steps', 'obstacles', 'coins', 'platforms', 'items', 'doors']) w[k] = [];
@@ -95,12 +97,34 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       fight: 'none', fightT: 0, apple: null, fightLevel: n, boss: null, champion: false,
       bonus: null, bullets: [], notes: [], particles: [], banner: null, cause: null,
       prevFeet: C.GROUND_Y, squashes: [],
-      crouching: false,
-      energy: createEnergy(), tips: { shield: false, crouch: false }, tip: null, big: false, growT: 0, seeds: [], caps: [],
+      crouching: false, slide: 0, walkV: 0,
+      weatherRng: mulberry32((seed ^ 0x9e3779b9) >>> 0),
+      energy: createEnergy(), tips: { shield: false, crouch: false, wind: false, fog: false, ice: false }, tip: null, big: false, growT: 0, seeds: [], caps: [],
     };
     st.nextFightAt = fightAtM(rng, n);
+    st.weather = createWeather(st.weatherRng, n);
+    if (n > 1) { st.levelPop.label = weatherLabel(n); weatherTips(st); }
     return st;
   }
+
+  // The first time wind, fog or ice turns up in a run, say what it does (one tip; a level with several joins them).
+  function weatherTips(st) {
+    const row = st.weather.row;
+    const texts = [];
+    for (const [key, on, text] of [
+      ['wind', !!row.wind, 'Wind pushes your jumps: watch the arrow'],
+      ['fog', !!row.vis, 'Fog: hazards appear late'],
+      ['ice', row.ice, 'Ice: you slide when you land'],
+    ]) {
+      if (!on || st.tips[key]) continue;
+      st.tips[key] = true;
+      texts.push(text);
+    }
+    if (texts.length) st.tip = { text: texts.join('  ·  '), until: st.clock + TIP_FRAMES };
+  }
+  const clampX = (x) => Math.min(C.W / 2 - s.pip.w, Math.max(C.PIP_MIN_X, x));
+  // Effects run only in the run proper: never in a fight (from its warning on), a sky stage or the intro.
+  const syncWeather = () => { s.weather.active = s.fight === 'none' && !s.bonus; };
 
   const distanceM = () => s.scrollX / C.PX_PER_M;
   // Books the fight of level n; there is none after the last level, where the boss takes over.
@@ -132,7 +156,9 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
 
   function tickRun() {
     s.t++;
+    syncWeather();
     if (s.bonus) { tickBonusRun(); return; }
+    stepWeather(s.weather, s.pip.onGround);
     const w = s.world;
     const p = s.pip;
     const prevBox = { x: s.scrollX + p.x, y: p.y, w: p.w, h: p.h }; // before this frame's move (ledges)
@@ -163,7 +189,14 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     const left = s.scrollX + p.x;
     bobFloats(w, s.clock, p, left);
     s.prevFeet = p.y + p.h;
+    const wasGround = p.onGround;
     stepBody(p, input.isHeld('jump'), supportsAt(w, left, left + p.w));
+    const wind = windNow(s.weather);
+    if (wind && !p.onGround) moveTo(clampX(p.x + wind));
+    if (iceOn(s.weather)) {
+      if (p.onGround && !wasGround) s.slide = ICE_SLIDE;
+      if (s.slide > 0) { moveTo(clampX(p.x + s.slide)); s.slide = Math.max(0, s.slide - ICE_DECAY); }
+    } else s.slide = 0;
     applyCrouch();
     solidLedges(prevBox);
     if (s.phase !== 'run') return;
@@ -197,6 +230,7 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     if (s.comboPop && ++s.comboPop.t > 60) s.comboPop = null;
     checkBoss();
     updateFight();
+    syncWeather(); // a fight that began this frame switches the weather off now, not next frame
     if (s.banner && s.banner.until !== null && s.clock > s.banner.until) s.banner = null;
     if (s.tip && s.clock > s.tip.until) s.tip = null;
   }
@@ -284,7 +318,9 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     s.speedTo = spec.speed;
     s.speedT = 0;
     if (spec.world !== s.theme) { s.themeFrom = s.theme; s.theme = spec.world; s.themeT = 0; }
-    s.levelPop = { n, name: spec.worldName, t: 0 };
+    s.weather = createWeather(s.weatherRng, n);
+    s.levelPop = { n, name: spec.worldName, t: 0, label: weatherLabel(n) };
+    weatherTips(s);
     confetti();
     sfx.levelUp();
     onLevel?.(n);
@@ -337,7 +373,16 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
   }
 
   function walk(dir) {
-    if (dir) moveTo(Math.min(C.W / 2 - s.pip.w, Math.max(C.PIP_MIN_X, s.pip.x + dir * C.PIP_WALK)));
+    if (iceOn(s.weather)) { // on ice Pip's walk has momentum: it eases towards the key's speed
+      const target = dir * C.PIP_WALK;
+      s.walkV += Math.max(-ICE_WALK_ACCEL, Math.min(ICE_WALK_ACCEL, target - s.walkV));
+      const x = clampX(s.pip.x + s.walkV);
+      if (x !== s.pip.x + s.walkV) s.walkV = 0; // stopped by a walk limit
+      moveTo(x);
+    } else {
+      s.walkV = 0;
+      if (dir) moveTo(clampX(s.pip.x + dir * C.PIP_WALK));
+    }
   }
 
   // Pip's box size for the pose he is in (spec §3).
@@ -1031,6 +1076,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
         briefcase: s.phase !== 'victory', // it fell out in the crash; Pip has it now
       });
     }
+    const edge = viewEdgeX(sx, s.pip, s.weather);
+    if (edge !== Infinity) art.drawFog(ctx, edge - sx, s.weather.row.look);
     let pbox = pipBox();
     if (s.growT > 0 && Math.floor(s.growT / 3) % 2) { // flicker between the two sizes while growing or shrinking
       const w = s.big ? C.PIP_W : C.BIG_W; const h = s.big ? C.PIP_H : C.BIG_H;
@@ -1043,6 +1090,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
     art.drawHud(ctx, {
       score: runScore(), coins: s.coins, lives: Math.max(0, s.lives), distanceM: sx / C.PX_PER_M, level: s.level,
       combo: { chain: s.combo.chain, mult: comboMult(s.combo.chain) }, powers: s.powers,
+    }, {
+      wind: windNow(s.weather), fog: visNow(s.weather) !== Infinity || (s.weather.active && !!s.weather.row.vis), ice: iceOn(s.weather),
     });
     if (canShield()) art.drawEnergy(ctx, s.energy.e / C.SHIELD_MAX, s.energy.locked);
     if (s.comboPop) art.drawBanner(ctx, s.comboPop.text, s.clock);
@@ -1054,8 +1103,8 @@ export function createGame(ctx, input, { onGameOver, onLevel }) {
       });
     }
     if (s.banner) art.drawBanner(ctx, s.banner.text, s.clock);
-    if (s.tip) art.drawTip(ctx, s.tip.text);
-    if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t);
+    if (s.tip && !s.levelPop) art.drawTip(ctx, s.tip.text); // the level pop's weather line covers the tip's spot
+    if (s.levelPop) art.drawLevelPop(ctx, s.levelPop.n, s.levelPop.name, s.levelPop.t, s.levelPop.label);
     if (game.paused) art.drawPaused(ctx);
   }
 

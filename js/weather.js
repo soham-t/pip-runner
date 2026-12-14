@@ -67,3 +67,9 @@ export const windNow = (w) => (w && w.active ? w.wind : 0);
 export const visNow = (w) => (w && w.active && w.row.vis && w.flash === 0 ? w.row.vis : Infinity);
 export const sightVis = (w) => (w && w.active && w.row.vis ? w.row.vis : Infinity); // robots: lightning doesn't count
 export const iceOn = (w) => !!(w && w.active && w.row.ice);
+
+// The world x past which a player sees nothing (Infinity when clear). flash: false for the robots.
+export function viewEdgeX(scrollX, pip, w, { flash = true } = {}) {
+  const vis = flash ? visNow(w) : sightVis(w);
+  return vis === Infinity ? Infinity : scrollX + pip.x + pip.w + vis;
+}

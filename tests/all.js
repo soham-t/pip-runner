@@ -21,5 +21,6 @@ import './bonus.test.js';
 import './fights.test.js';
 import './boss.test.js';
 import './weather.test.js';
+import './weather-play.test.js';
 import './robots.test.js';
 import './course-robots.test.js';

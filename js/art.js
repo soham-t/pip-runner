@@ -2,6 +2,7 @@ import { W, H, GROUND_Y, COIN_R, PIP_W, PIP_H } from './constants.js';
 import { BRICK_W } from './world.js';
 import { POWERUP_FRAMES } from './powerups.js';
 import { MAX_TIER } from './fight.js';
+import { VIS_EDGE } from './weather.js';
 
 // ---------- pixel sprites (12 columns, drawn at 4 px per pixel) ----------
 const PIP_PAL = {
@@ -777,7 +778,7 @@ export function drawBonusTimer(ctx, frac) {
   ctx.fillStyle = '#ffffff'; rr(ctx, x, y + 18, Math.max(6, w * Math.max(0, frac)), 10, 5); ctx.fill();
 }
 
-export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo = null, powers = null }) {
+export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo = null, powers = null }, weather = null) {
   label(ctx, `SCORE ${score}`, 20, 16);
   if (combo && combo.chain > 0) label(ctx, `COMBO ${combo.chain} ×${combo.mult}`, 230, 16, 'left', 22, '#7cff6b');
   if (powers) {
@@ -789,8 +790,70 @@ export function drawHud(ctx, { score, coins, lives, distanceM, level = 1, combo 
   drawCoin(ctx, 32, 60, 0);
   label(ctx, `× ${coins}`, 48, 49);
   label(ctx, `LV ${level}`, 20, 82, 'left', 20, '#ffe08a');
+  if (weather) weatherIcons(ctx, 84, 82, weather);
   label(ctx, `${Math.floor(distanceM)} m`, W - 20, 16, 'right');
   for (let i = 0; i < lives; i++) heart(ctx, W - 44 - i * 34, 52);
+}
+
+// Small weather icons beside the level number, each inside 24x24 from (x, y): a wind arrow as long
+// as the wind is strong and pointing the way it blows, an eye with a slash for fog, a snowflake for ice.
+function weatherIcons(ctx, x, y, { wind = 0, fog = false, ice = false }) {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const chip = (cx, cy) => { ctx.fillStyle = 'rgba(20,10,30,0.55)'; rr(ctx, cx - 12, cy - 12, 24, 24, 6); ctx.fill(); };
+  const cy = y + 12;
+  let cx = x + 12;
+  if (wind) {
+    chip(cx, cy);
+    const dir = Math.sign(wind);
+    const len = 5 + 14 * Math.min(1, Math.abs(wind)); // 5..19 px, centred on the chip
+    const x0 = cx - dir * len / 2; const x1 = cx + dir * len / 2;
+    ctx.strokeStyle = '#bfe6ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x0, cy); ctx.lineTo(x1, cy);
+    ctx.moveTo(x1 - dir * 5, cy - 5); ctx.lineTo(x1, cy); ctx.lineTo(x1 - dir * 5, cy + 5); ctx.stroke();
+    cx += 30;
+  }
+  if (fog) {
+    chip(cx, cy);
+    ctx.strokeStyle = '#dfe6ee'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 9, cy); ctx.quadraticCurveTo(cx, cy - 8, cx + 9, cy); ctx.quadraticCurveTo(cx, cy + 8, cx - 9, cy); ctx.stroke();
+    ctx.fillStyle = '#dfe6ee'; ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ff8a8a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(cx - 8, cy + 8); ctx.lineTo(cx + 8, cy - 8); ctx.stroke();
+    cx += 30;
+  }
+  if (ice) {
+    chip(cx, cy);
+    ctx.strokeStyle = '#d6f1ff'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const a = (k * Math.PI) / 3; const dx = Math.cos(a) * 9; const dy = Math.sin(a) * 9;
+      ctx.moveTo(cx - dx, cy - dy); ctx.lineTo(cx + dx, cy + dy);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// The world past x (screen px) hidden by weather: fades in across VIS_EDGE px, then solid to the right edge.
+const FOG_COLOURS = {
+  'night-rain': [14, 20, 38], 'dark-clouds': [14, 20, 38], thunderstorm: [14, 20, 38],
+  sandstorm: [214, 178, 112], 'ash-fall': [92, 80, 72],
+};
+export function drawFog(ctx, x, look) {
+  if (!Number.isFinite(x) || x >= W) return;
+  const [r, g, b] = FOG_COLOURS[look] || [226, 232, 238]; // heavy-fog, blizzard, stormy-sea, final-storm: pale grey-white
+  const x0 = Math.max(0, x);
+  ctx.save();
+  if (x + VIS_EDGE > 0) {
+    const g1 = ctx.createLinearGradient(x, 0, x + VIS_EDGE, 0);
+    g1.addColorStop(0, `rgba(${r},${g},${b},0)`); g1.addColorStop(1, `rgba(${r},${g},${b},1)`);
+    ctx.fillStyle = g1; ctx.fillRect(x0, 0, x + VIS_EDGE - x0, H);
+  }
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  const sx = Math.max(0, x + VIS_EDGE);
+  if (sx < W) ctx.fillRect(sx, 0, W - sx, H);
+  ctx.restore();
 }
 
 // Pip's shield energy: a thin bar under his hearts, grey while it is locked out (spec §4.2).
@@ -855,19 +918,21 @@ export function drawBanner(ctx, text, t) {
 }
 
 // "LEVEL n" celebration: pops in, holds, fades out over its last 30 frames. Never blocks play.
-export function drawLevelPop(ctx, n, name, t) {
+export function drawLevelPop(ctx, n, name, t, label2 = '') {
   const fade = t > 120 ? (150 - t) / 30 : 1;
   const pop = t < 12 ? 0.6 + 0.4 * (t / 12) : 1;
   ctx.save();
   ctx.globalAlpha = Math.max(0, fade);
   ctx.translate(W / 2, 200);
   ctx.scale(pop, pop);
-  ctx.fillStyle = 'rgba(20,10,30,0.7)'; rr(ctx, -230, -60, 460, 120, 18); ctx.fill();
+  const extra = label2 ? 30 : 0; // a second line for the weather
+  ctx.fillStyle = 'rgba(20,10,30,0.7)'; rr(ctx, -230, -60, 460, 120 + extra, 18); ctx.fill();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = 'bold 54px "Trebuchet MS", system-ui, sans-serif';
   ctx.fillStyle = '#ffd23f'; ctx.fillText(`LEVEL ${n}`, 0, -14);
   ctx.font = 'bold 24px "Trebuchet MS", system-ui, sans-serif';
   ctx.fillStyle = '#ffffff'; ctx.fillText(name, 0, 34);
+  if (label2) { ctx.font = 'bold 18px "Trebuchet MS", system-ui, sans-serif'; ctx.fillStyle = '#bfe6ff'; ctx.fillText(label2, 0, 68); }
   ctx.restore();
 }
 

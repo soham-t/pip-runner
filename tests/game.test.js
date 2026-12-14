@@ -396,3 +396,44 @@ test('game: a level-3 fight shows the shield tip once and the energy bar', () =>
   for (let i = 0; i < 1200 && !(st.apple && st.apple.state === 'fight'); i++) { st.invuln = 999; game.update(); }
   eq(st.tip, null, 'only once per run');
 });
+
+test('game: fog hides the world past the view edge at level 8, none at level 1', () => {
+  const { game } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  const ctx = game.debug.ctx;
+  const px = (x, y) => Array.from(ctx.getImageData(Math.round(x), y, 1, 1).data.slice(0, 3)).join(',');
+  const FOG = '226,232,238'; // heavy-fog
+  game.debug.jumpTo(8, 60);
+  game.render();
+  const edge = st.pip.x + st.pip.w + 560; // screen x where the soft edge starts
+  eq(px(edge + 90, 100), FOG, 'solid fog past the soft edge');
+  eq(px(W - 2, 300), FOG);
+  assert(px(st.pip.x - 10, 100) !== FOG, 'behind Pip is clear');
+  assert(px(edge - 20, 100) !== FOG, 'ahead of the edge is clear');
+  st.weather.active = false;
+  game.render();
+  assert(px(edge + 90, 100) !== FOG, 'no fog while the weather is off');
+  st.weather.active = true;
+  st.weather.flash = 3;
+  game.render();
+  assert(px(edge + 90, 100) !== FOG, 'lightning lifts the fog');
+
+  game.debug.jumpTo(1, 60);
+  game.render();
+  for (const x of [edge - 20, edge + 90, W - 2]) assert(px(x, 100) !== FOG, `level 1 is not fogged at x=${x}`);
+});
+
+test('game: the level banner draws the weather on a second line', () => {
+  const { game } = setup();
+  game.start('T', 1); game.skipIntro(); game.update();
+  const st = game.debug.state;
+  const ctx = game.debug.ctx;
+  game.debug.jumpTo(12, 60);
+  st.weather.active = false; // keep fog out of the picture
+  const below = () => { game.render(); return Array.from(ctx.getImageData(W / 2 - 200, 262, 400, 24).data).join(','); };
+  st.levelPop = { n: 12, name: 'Frozen peaks', t: 30, label: '' };
+  const without = below();
+  st.levelPop = { n: 12, name: 'Frozen peaks', t: 30, label: 'Icy ground · Windy · Fog: hazards appear late' };
+  assert(below() !== without, 'the weather line paints below the world name');
+});
