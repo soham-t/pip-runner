@@ -18,8 +18,8 @@ test('fights: Apple comes better prepared level by level', () => {
   eq([12, 13].map((n) => A(n).mixed), [false, true]);
   eq([16, 17].map((n) => A(n).warn), [30, 22]);
   eq(A(1).lifeCap, 50);
-  eq([A(1).atk, A(5).atk, A(20).atk], [[150, 210], [150, 210], [70, 100]], 'attack interval');
-  for (let n = 6; n <= 20; n++) {
+  eq([A(1).atk, A(5).atk, A(20).atk], [[140, 196], [122, 171], [70, 100]], 'attack interval');
+  for (let n = 2; n <= 20; n++) {
     assert(A(n).atk[0] <= A(n - 1).atk[0] && A(n).atk[1] <= A(n - 1).atk[1], `attacks never slow down (level ${n})`);
   }
   eq([1, 10, 11, 20].map((n) => A(n).blobSpeed), [7, 7, 7.2, 9], 'blob speed');
@@ -42,7 +42,8 @@ test('fights: a run starts with the level 1 fight booked; finishing a fight book
   const a = fightAt(r, 4);
   eq(r.st.fightLevel, 4);
   eq(a.creep, levelSpec(4).apple.creep);
-  assert(a.life >= 25 + 5 && a.life <= 35 + 5, `level 4 Apple has ${a.life} life`);
+  const bonus4 = levelSpec(4).apple.lifeBonus;
+  assert(a.life >= 25 + bonus4 && a.life <= 35 + bonus4, `level 4 Apple has ${a.life} life`);
   a.life = 0;
   for (let i = 0; i < 400 && r.st.fight !== 'none'; i++) step(r);
   eq(r.st.fight, 'none');

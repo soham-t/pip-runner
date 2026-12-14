@@ -47,12 +47,13 @@ test('apple: steady hits keep Apple away until he flees, then he leaves', () => 
   assert(seen.has('flee') && seen.has('gone'), [...seen].join());
 });
 
-test('apple: level 1 needs 25-35 hits; later levels add their tuned bonus', () => {
+test('apple: a level needs 25-35 hits plus its tuned bonus (level 1 adds 4)', () => {
   eq([APPLE_LIFE_MIN, APPLE_LIFE_MAX, APPLE_LIFE_CAP], [25, 35, 50]);
   const rng = mulberry32(4);
   for (let i = 0; i < 200; i++) {
     const one = createApple(rng, levelSpec(1).apple).life;
-    assert(one >= 25 && one <= 35, `level 1 life ${one}`);
+    const bonus1 = levelSpec(1).apple.lifeBonus;
+    assert(one >= 25 + bonus1 && one <= 35 + bonus1, `level 1 life ${one}`);
     const five = createApple(rng, levelSpec(5).apple).life;
     const bonus = levelSpec(5).apple.lifeBonus;
     assert(five >= 25 + bonus && five <= 35 + bonus, `level 5 life ${five}`);

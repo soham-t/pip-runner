@@ -31,51 +31,57 @@ export function levelAt(distanceM) {
 export const levelAtX = (x) => levelAt(x / PX_PER_M);
 export const levelStartX = (n) => (n - 1) * LEVEL_M * PX_PER_M;
 
+// Scroll speed per level (px/frame). Levels 1-5 start faster and climb every level (2026-12-14
+// levels-and-weather spec §2.2); from level 6 the old 4 + 0.3 (n - 1) holds.
+export const SPEED = [4.6, 4.8, 5.0, 5.2, 5.4, ...Array.from({ length: 15 }, (_, i) => +(4 + 0.3 * (i + 5)).toFixed(2))];
+
 // Apple's fight tuning, one row per level (index 0 = level 1). Tuned with the robot players in
 // tests/robots.test.js (spec §7.2): a good player who takes capsules wins every fight with ≥ 80 px to
 // spare; one who never takes capsules loses most fights from level 8; one who fires half the time
-// loses most from level 3. Since the flyers retune the bar is robustness, not the test seeds alone:
-// each weaker robot loses ≥ 3 of seeds 1-5 and ≥ 7 of seeds 6-15, and the good robot wins seeds 1-15
-// with ≥ 80 px, because every new world rng roll reshuffles the fight arenas.
+// loses most from level 2 (levels 1-2 have no gun capsules, so there only creep, life and attack
+// timing beat that player). The bar is robustness, not the test seeds alone: each weaker robot loses
+// ≥ 3 of seeds 1-5 and ≥ 7 of seeds 6-15 (the half-firer from level 2, the no-upgrade robot from
+// level 8), and the good robot wins seeds 1-15 with ≥ 80 px, because every new world rng roll
+// reshuffles the fight arenas.
+// Levels 1-5 step up every level (levels-and-weather spec §2.2): creep 2.40/2.40/2.45/2.45/2.50,
+//   lifeBonus 4/5/10/13/16 and attack [140,196] down to [122,171]. The spec's lifeBonus for level 2
+//   was 7; it is 5 because at 7 the good robot came within 70 px of Apple on seed 2.
 // creep: Apple's speed towards Pip in px/frame at the start of a fight (it ramps up as the fight goes
 //   on). It sits between the Blaster's pushback (18 px / 11 frames ≈ 1.64 px/frame) and the Double's
 //   (≈ 5.1), so the starting gun loses ground and upgrades win it back. It never drops from one level
-//   to the next; the half-firer loses mostly to creep. The boss inherits level 20's creep through
-//   bossCfg. Moves-and-flyers retune (shield energy lets Pip fire behind the shield, which made the
-//   weaker robots stronger): levels 3-4 rise to level 5's 2.4 for the half-firer now that Apple
-//   shoots there; levels 15-19 step up for the no-upgrade robot, which caught Apple less often there
-//   because faster attacks mean more time standing still to aim. Flyers retune: level 8 eases to 2.45
-//   (a good robot that misses its first capsule came within 77 px), level 14 rises to 2.55 and 16-19
-//   to 2.65 for the no-upgrade robot, and level 20 to 2.8 for both weaker robots (they lost only
-//   about 7 in 10 there over 75 seeds); the boss still keeps ≥ 113 px over 30 seeds.
+//   to the next, which is why levels 6-8 sit at level 5's 2.5. The boss inherits level 20's creep
+//   through bossCfg. Earlier retunes: level 14 rises to 2.55 and 16-19 to 2.65 for the no-upgrade
+//   robot, which caught Apple less often there because faster attacks mean more time standing still
+//   to aim; level 20 is 2.8 for both weaker robots.
 // lifeBonus: life added to Apple's random 25-35, up to lifeCap. Up to level 7 it stays small: fights
-//   are short and the Blaster alone can win them. From level 8, lifeBonus and lifeCap are where
-//   upgrades start to matter. A 50-life fight ends before the second capsule (tier 2) reaches Pip,
-//   so a player who never upgrades could still win. The cap therefore rises to 100 at level 8, and
-//   lifeBonus 50-75 makes fights long enough that skipping capsules loses (75 always gives the full
-//   100). It is the cleanest lever against the no-upgrade robot: it barely moves the good robot,
-//   whose closest call comes before the extra life matters. Moves-and-flyers retune: levels 3-7 gain
-//   2 life each for the half-firer; levels 13, 15 and 17-20 gain life for the no-upgrade robot.
-//   Flyers retune: levels 8, 10, 12, 14-16 and 18-20 rise to 70-75 for the no-upgrade robot.
+//   are short and the Blaster alone can win them (it climbs through levels 1-5, then restarts small
+//   at 4 and 5 for levels 6-7, which keeps the capsule levels' fights short). From level 8,
+//   lifeBonus and lifeCap are where upgrades start to matter. A 50-life fight ends before the second
+//   capsule (tier 2) reaches Pip, so a player who never upgrades could still win. The cap therefore
+//   rises to 100 at level 8, and lifeBonus 50-75 makes fights long enough that skipping capsules
+//   loses (75 always gives the full 100). It is the cleanest lever against the no-upgrade robot: it
+//   barely moves the good robot, whose closest call comes before the extra life matters. Levels 8,
+//   10, 12, 14-16 and 18-20 sit at 70-75 for the no-upgrade robot.
 // armour: plates that soak hits at half pushback before life, only at the levels spec §5.2 names.
-// atk: frames between attacks (never slower than the level before from level 6). Level 18 was
-//   sped from [81, 115] to [77, 110] in the moves-and-flyers retune: both weaker robots lost only 5 of
-//   10 there on spare seeds 6-15. Flyers retune: levels 12, 14, 15 and 17 attack sooner (more time
-//   aiming means less creep, which spares a good robot that missed a capsule: seed 13 at level 12
-//   came within 44 px, seed 6 at level 17 within 70 px). blob: blob speed; burst: blobs per burst;
-// bottles2: chance a bottle attack throws two (spec §4.2); rocket: chance an attack is a rocket
-// (spec §4.3), from level 6; level 19 sits at 0.35 for the half-firer (it lost 6 of seeds 6-15).
+// atk: frames between attacks. It is never slower than the level before, so levels 6-10 hold level
+//   5's [122, 171] (their old, slower rows would have broken that), and level 11 on keeps its own,
+//   faster rows. Level 18 was sped from [81, 115] to [77, 110]: both weaker robots lost only 5 of 10
+//   there on spare seeds 6-15. Levels 12, 14, 15 and 17 attack sooner (more time aiming means less
+//   creep, which spares a good robot that missed a capsule).
+// blob: blob speed; burst: blobs per burst; bottles2: chance a bottle attack throws two (spec §4.2);
+// rocket: chance an attack is a rocket (spec §4.3), from level 6; level 19 sits at 0.35 for the
+// half-firer (it lost 6 of seeds 6-15).
 export const APPLE_TUNE = [
-  { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.31, lifeBonus: 0, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.4, lifeBonus: 3, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.4, lifeBonus: 4, lifeCap: 50, armour: 0, atk: [150, 210], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
-  { creep: 2.4, lifeBonus: 4, lifeCap: 50, armour: 0, atk: [145, 203], blob: 7, burst: 2, bottles2: 0, rocket: 0.15 },
-  { creep: 2.4, lifeBonus: 5, lifeCap: 50, armour: 0, atk: [139, 195], blob: 7, burst: 2, bottles2: 0, rocket: 0.16 },
-  { creep: 2.45, lifeBonus: 70, lifeCap: 100, armour: 0, atk: [134, 188], blob: 7, burst: 2, bottles2: 0, rocket: 0.18 },
-  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [129, 181], blob: 7, burst: 2, bottles2: 0, rocket: 0.19 },
-  { creep: 2.5, lifeBonus: 70, lifeCap: 100, armour: 0, atk: [123, 173], blob: 7, burst: 2, bottles2: 0, rocket: 0.21 },
+  { creep: 2.4, lifeBonus: 4, lifeCap: 50, armour: 0, atk: [140, 196], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.4, lifeBonus: 5, lifeCap: 50, armour: 0, atk: [135, 189], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.45, lifeBonus: 10, lifeCap: 50, armour: 0, atk: [130, 182], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.45, lifeBonus: 13, lifeCap: 50, armour: 0, atk: [126, 176], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.5, lifeBonus: 16, lifeCap: 50, armour: 0, atk: [122, 171], blob: 7, burst: 2, bottles2: 0, rocket: 0 },
+  { creep: 2.5, lifeBonus: 4, lifeCap: 50, armour: 0, atk: [122, 171], blob: 7, burst: 2, bottles2: 0, rocket: 0.15 },
+  { creep: 2.5, lifeBonus: 5, lifeCap: 50, armour: 0, atk: [122, 171], blob: 7, burst: 2, bottles2: 0, rocket: 0.16 },
+  { creep: 2.5, lifeBonus: 70, lifeCap: 100, armour: 0, atk: [122, 171], blob: 7, burst: 2, bottles2: 0, rocket: 0.18 },
+  { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [122, 171], blob: 7, burst: 2, bottles2: 0, rocket: 0.19 },
+  { creep: 2.5, lifeBonus: 70, lifeCap: 100, armour: 0, atk: [122, 171], blob: 7, burst: 2, bottles2: 0, rocket: 0.21 },
   { creep: 2.5, lifeBonus: 60, lifeCap: 100, armour: 3, atk: [118, 166], blob: 7.2, burst: 2, bottles2: 0, rocket: 0.22 },
   { creep: 2.5, lifeBonus: 70, lifeCap: 100, armour: 0, atk: [108, 152], blob: 7.4, burst: 2, bottles2: 0, rocket: 0.24 },
   { creep: 2.5, lifeBonus: 50, lifeCap: 100, armour: 6, atk: [107, 151], blob: 7.6, burst: 2, bottles2: 0, rocket: 0.25 },
@@ -153,7 +159,7 @@ export function levelSpec(n) {
     n,
     world,
     worldName: WORLDS[world].name,
-    speed: +(4 + 0.3 * (n - 1)).toFixed(2),
+    speed: SPEED[n - 1],
     course: COURSE_TUNE[n - 1],
     bonus: bonusTune(n),
     gunCap: gunCap(n),

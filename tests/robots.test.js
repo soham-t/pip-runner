@@ -101,10 +101,13 @@ test('robots: a player who never takes capsules loses most fights from level 8 o
   }
 });
 
-test('robots: firing only half the time loses most fights from level 3 on, even with capsules', () => {
-  for (let n = 3; n <= 20; n++) {
+test('robots: firing only half the time loses most fights from level 2 on, even with capsules', () => {
+  for (let n = 2; n <= 20; n++) {
     let losses = 0;
     for (const seed of [1, 2, 3, 4, 5]) if (!playFight(n, seed, { fireShare: 0.5 }).won) losses++;
     assert(losses >= 3, `level ${n}: half-fire lost only ${losses} of 5`);
+    let spare = 0;
+    for (let seed = 6; seed <= 15; seed++) if (!playFight(n, seed, { fireShare: 0.5 }).won) spare++;
+    assert(spare >= 7, `level ${n}: half-fire lost only ${spare} of spare seeds 6-15`);
   }
 });

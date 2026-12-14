@@ -1,7 +1,7 @@
 import { test, assert, eq } from './harness.js';
 import { mulberry32 } from '../js/rng.js';
 import {
-  LEVEL_M, LEVEL_COUNT, GATE_PX, WORLDS, COURSE_TUNE, levelAt, levelAtX, levelStartX, levelSpec,
+  LEVEL_M, LEVEL_COUNT, GATE_PX, WORLDS, COURSE_TUNE, APPLE_TUNE, levelAt, levelAtX, levelStartX, levelSpec,
 } from '../js/levels.js';
 import { THEMES } from '../js/themes.js';
 import { createWorld, generateUntil, maxGapWidth, nextGateX, widthSpeedAt } from '../js/world.js';
@@ -9,7 +9,7 @@ import { PX_PER_M } from '../js/constants.js';
 
 const LV = LEVEL_M * PX_PER_M; // one level in px
 
-test('levels: 20 levels of 500 m, speed rising 4.0 → 9.7', () => {
+test('levels: 20 levels of 500 m, speed rising 4.6 → 9.7', () => {
   eq([LEVEL_M, LEVEL_COUNT, GATE_PX], [500, 20, 400]);
   let prev = 0;
   for (let n = 1; n <= 20; n++) {
@@ -17,8 +17,21 @@ test('levels: 20 levels of 500 m, speed rising 4.0 → 9.7', () => {
     assert(L.speed > prev, `speed must rise at level ${n}`);
     prev = L.speed;
   }
-  eq([levelSpec(1).speed, levelSpec(20).speed], [4, 9.7]);
+  eq([levelSpec(1).speed, levelSpec(20).speed], [4.6, 9.7]);
   assert(!('spacing' in levelSpec(1)), 'spacing is gone: COURSE_TUNE.react sets the room now');
+});
+
+test('levels: speed steps up every level, 4.6 at L1 to 5.4 at L5, then 4 + 0.3 (n - 1)', () => {
+  eq([1, 2, 3, 4, 5].map((n) => levelSpec(n).speed), [4.6, 4.8, 5.0, 5.2, 5.4]);
+  for (let n = 6; n <= 20; n++) eq(levelSpec(n).speed, +(4 + 0.3 * (n - 1)).toFixed(2));
+  for (let n = 2; n <= 20; n++) assert(levelSpec(n).speed > levelSpec(n - 1).speed, `level ${n} not faster`);
+});
+
+test('levels: every L1-5 Apple row is harder than the one before (creep, life, attack)', () => {
+  for (let n = 2; n <= 5; n++) {
+    const a = APPLE_TUNE[n - 2], b = APPLE_TUNE[n - 1];
+    assert(b.creep >= a.creep && b.lifeBonus > a.lifeBonus && b.atk[0] < a.atk[0], `level ${n} is not a step up`);
+  }
 });
 
 test('levels: 10 worlds, a new one every 2 levels', () => {
